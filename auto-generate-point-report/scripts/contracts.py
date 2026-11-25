@@ -1,0 +1,42 @@
+"""协议的唯一机器可读来源；模型说明和模板由同一文件生成。"""
+import json
+from pathlib import Path
+CONTRACT=json.loads((Path(__file__).resolve().parents[1]/'contracts/delivery.json').read_text(encoding='utf-8'))
+
+def version(name):return CONTRACT['versions'][name]
+def fields(name):return tuple(CONTRACT['requiredText'][name])
+def choices(name):return tuple(CONTRACT['enums'][name])
+def lists(name):return tuple(CONTRACT['lists'][name])
+def mode(plan):
+    value=plan.get('deliveryMode')
+    if value not in choices('deliveryMode'):raise ValueError('缺交付模式 report/implementation')
+    return value
+
+def code_review(plan):
+    if not isinstance(plan.get('codeReview'),bool):raise ValueError('须声明 codeReview 是否已读代码')
+    return plan['codeReview']
+
+def required_files(plan):
+    result=set(CONTRACT['modes'][mode(plan)]['requiredFiles'])
+    if code_review(plan) or (mode(plan)=='implementation' and any(item.get('kind')=='data' for item in plan.get('items',[]))):result.update(CONTRACT['codeReviewFiles'])
+    return sorted(result)
+
+def report_template():
+    lines=['# {{节点与主判断}}｜{{实际日期范围}}｜{{环境}}','']
+    for section,hint in zip(CONTRACT['reportSections'],CONTRACT['sectionGuidance']):lines+=['## '+section,'','{{'+hint+'}}','']
+    lines+=['<details>','<summary>技术依据与复核</summary>','','{{仅本轮相关证据，不复制旧报告全文。}}','','</details>','']
+    return '\n'.join(lines)
+
+def reference():
+    lines=['# 交付协议（自动生成，请修改 contracts/delivery.json）','',f"actions v{version('actions')}；tracking-tasks v{version('trackingTasks')}；validation v{version('validation')}。",'']
+    for name,value in CONTRACT['modes'].items():lines += ['## '+name,'',value['description'],'','必需文件：'+ '、'.join(value['requiredFiles'])+'。','']
+    layout=CONTRACT['outputLayout']
+    lines+=['## 目录分层','',f"顶层仅允许 {layout['report']}、可选 {layout['implementationDirectory']}/ 和 {layout['workDirectory']}/。协议必需文件均位于工作目录中，发布副本由脚本生成；最终检查拒绝平铺过程文件。",'']
+    lines+=['默认 intent=full；request.json 固定用户交付目标，actions.requestDigest 绑定它。有 data 项时，完整交付须包含 AI 实施包及代码定位/审计记录；未核实可 blocked，不能伪造 codeReview。主行动可以是 business、verification 或 data。证据规则见 evidence-rules.md。','']
+    lines+=['根对象必需字段：'+', '.join(CONTRACT['rootRequired'])+'。','']
+    lines+=['## 字段与枚举','','这些是机器可检查的结构约束；业务语义和反证要求见 actions/focus/artifacts/tracking-tasks。','']
+    for name,values in CONTRACT['requiredText'].items():lines += ['- '+name+' 必填文本：'+', '.join(values)]
+    lines+=['']
+    for name,values in CONTRACT['enums'].items():lines += ['- '+name+'：'+', '.join(values)]
+    lines+=['','报告章节：'+' → '.join(CONTRACT['reportSections'])+'。','']
+    return '\n'.join(lines)

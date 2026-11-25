@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
@@ -11,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from zoneinfo import ZoneInfo
 
 from test_report import raw_scope
-from report_core import DEFAULT_BOARD_URL, ReportError, atomic_json, build_query, build_scope, load_json, normalize_scope, sanitize_config
+from report_core import DEFAULT_BOARD_URL, ReportError, atomic_json, build_scope, load_json, normalize_scope, sanitize_config
 from report_config import API_PREFIX, LOCAL_CONFIG_SOURCE, BoardClient, BoardHttpError, board_url, discover, local_config_payload, read_apps, resolve_config
 
 
@@ -180,9 +181,6 @@ class ScopeFromConfigTests(unittest.TestCase):
         s = normalize_scope(raw)
         self.assertEqual(s["appNames"], ["fsms_web", "新零帮"])
         self.assertEqual(s["sls"]["topics"], ["xlb-fsms-web", "xlb-scm-web"])
-        sql = build_query(s, s["start"], s["end"])
-        self.assertIn("json_extract_scalar(app, '$.name') in ('fsms_web','新零帮')", sql)
-        self.assertIn("__topic__ in ('xlb-fsms-web','xlb-scm-web')", sql)
 
     def test_same_event_code_across_pages_with_different_steps_is_allowed(self):
         d = dictionary()
@@ -196,9 +194,7 @@ class ScopeFromConfigTests(unittest.TestCase):
         self.assertEqual([e["code"] for e in s["events"] if e["code"] == "goods_clear"], ["goods_clear", "goods_clear"])
         narrow = make_scope(d, node="发货单-预约发货")
         self.assertIn("goods_clear", narrow["eventCodes"])
-        sql = build_query(narrow, narrow["start"], narrow["end"])
-        self.assertIn("json_extract_scalar(biz, '$.chain_step') = 'appoint'", sql)
-        self.assertIn("'confirm'", sql)
+        self.assertEqual(narrow["step"]["code"], "appoint")
         same_page = json.loads(json.dumps(d))
         same_page["nodes"][0]["pages"][0]["events"].append({"code": "goods_clear", "name": "同页冲突", "type": "click", "step": "browse"})
         with self.assertRaisesRegex(ReportError, "AMBIGUOUS_EVENT_STEP"):
@@ -233,11 +229,9 @@ class ScopeFromConfigTests(unittest.TestCase):
 
     def test_field_whitelist_and_no_chain_type_fallback(self):
         s = make_scope()
-        sql = build_query(s, s["start"], s["end"])
-        self.assertIn("json_extract_scalar(biz, '$.order_type') in ('delivery_note')", sql)
-        self.assertNotIn("$.chain_id", sql)  # 不增加未配置的字段或兜底过滤。
-        self.assertNotIn("b_api_duration", sql)
-        self.assertNotIn("offset", sql)
+        self.assertEqual(s["nodeKeys"], ["delivery_note"])
+        self.assertNotIn("chain_id", s["fields"])  # 不增加未配置的字段或兜底过滤。
+        self.assertNotIn("api_duration", s["fields"])
 
     def test_missing_channel_is_explicit_not_silently_guessed(self):
         from contextlib import redirect_stderr
@@ -247,42 +241,23 @@ class ScopeFromConfigTests(unittest.TestCase):
             d = dictionary()
             d["sls"] = {}
             atomic_json(source, d)
-            with redirect_stderr(io.StringIO()) as stderr:
+            with redirect_stdout(io.StringIO()) as stderr:
                 self.assertEqual(main(["scope", "--dictionary", str(source), "--app", "SCM", "--node", "发货单", "--range", "今天", "--env", "prod", "--out", str(out)]), 1)
             error = json.loads(stderr.getvalue())
             self.assertEqual(error["error"], "MISSING_SLS_CHANNEL_IN_CONFIG")
-            self.assertIn("discover", error["hint"])
             self.assertFalse(out.exists())
 
-    def test_observed_node_sources_reach_scope_without_app_name_matching(self):
-        from contextlib import redirect_stdout
+    def test_scope_needs_neither_app_discovery_nor_local_board(self):
         from point_report import main
-        d = dictionary()
-        d["apps"] = []
-        d["configSource"] = {"kind": "local-dump", "selected": LOCAL_CONFIG_SOURCE, "fallback": True, "reason": "BOARD_HTTP_404"}
-        d["sls"] = {"project": "tracking-point-project", "logstore": "prod_tracking_point_log", "topic": "xlb-scm-web"}
-        # 来源已按 nodeKey 发现：子应用名（SCM）与应用名（新零帮）字面不匹配也必须保留。
-        observed = [{"name": "SCM供应链", "platform": "pc"}, {"name": "新零帮", "platform": "rn"}]
-        runner = dump_runner({"common": {"apps": observed}, "nodes": []})
         with tempfile.TemporaryDirectory() as folder:
-            source = Path(folder) / "dictionary.json"
-            atomic_json(source, d)
-            out = Path(folder) / "scope.json"
-            with patch("report_config.local_config_payload", lambda project, apps=None, runner=None, timeout=None: {"common": {"apps": observed}, "nodes": []}):
-                with redirect_stdout(io.StringIO()):
-                    self.assertEqual(main(["scope", "--dictionary", str(source), "--app", "SCM", "--node", "delivery_note", "--range", "2026-10-20 至 2026-10-21", "--env", "prod", "--out", str(out)]), 0)
-            generated = normalize_scope(load_json(out))
-            self.assertEqual(generated["appNames"], ["SCM供应链", "新零帮"])
-            self.assertEqual(generated["appName"], "SCM供应链")
-            self.assertEqual(generated["nodeKeys"], ["delivery_note"])
-            self.assertEqual(generated["sls"], d["sls"])
-            self.assertEqual(generated["fields"], sorted(set(d["bizFields"]) - {"phone", "api_response"}))
-            sql = build_query(generated, generated["start"], generated["end"])
-            self.assertIn("json_extract_scalar(app, '$.name') in ('SCM供应链','新零帮')", sql)
-        self.assertEqual(runner.calls, [])  # 该用例直接桩住发现函数，不真的执行 node。
+            source,out=Path(folder)/'dictionary.json',Path(folder)/'scope.json';atomic_json(source,dictionary())
+            with patch('report_config.read_apps',side_effect=AssertionError('No server log query')),redirect_stdout(io.StringIO()):
+                self.assertEqual(main(['scope','--dictionary',str(source),'--app','SCM','--node','delivery_note','--range','2026-10-20 至 2026-10-21','--env','prod','--out',str(out)]),0)
+            generated=normalize_scope(load_json(out));self.assertEqual(generated['sourcePolicy'],'node-key-v2');self.assertNotIn('appNames',generated)
 
 
 class ConfigSourceTests(unittest.TestCase):
+
     def test_online_config_is_preferred_and_records_source(self):
         client = FakeConfigClient()
         with tempfile.TemporaryDirectory() as folder:
@@ -294,27 +269,12 @@ class ConfigSourceTests(unittest.TestCase):
         self.assertEqual(value["boardUrl"], DEFAULT_BOARD_URL)
         self.assertEqual(value["configSource"]["kind"], "online-http")
 
-    def test_unavailable_online_falls_back_to_local_dump_with_reason(self):
-        for status in (401, 403, 404, 503):
-            payload = {"common": {"sls": {"topic": "sample"}}, "nodes": [{"nodeKey": "delivery_note", "name": "发货单", "tracked": True}]}
-            runner = dump_runner(payload)
-
-            def factory(url, **kwargs):
-                raise BoardHttpError(status)
-
-            with tempfile.TemporaryDirectory() as folder:
-                path = Path(folder) / "dictionary.json"
-                result = discover(None, path, project=Path("/fixture"), factory=factory, runner=runner)
-                value = load_json(path)
-            self.assertEqual(result["connection"]["kind"], "local-dump")
-            self.assertEqual(result["connection"]["reason"], "BOARD_HTTP_" + str(status))
-            self.assertTrue(result["connection"]["fallback"])
-            self.assertEqual(value["boardUrl"], LOCAL_CONFIG_SOURCE)
-            # 兜底路径执行的是配置导出脚本 + 配额桩，不启动任何常驻服务。
-            command = " ".join(runner.calls[0]["command"])
-            self.assertIn("scripts/tracking-report-config.ts", command)
-            self.assertIn("scripts/quota-stub.ts", command)
-            self.assertEqual(runner.calls[0]["cwd"], "/fixture")
+    def test_unavailable_online_never_invokes_local_board(self):
+        for status in (401,403,404,503):
+            runner=dump_runner({'common':{},'nodes':[]})
+            def factory(url,**kwargs):raise BoardHttpError(status)
+            with self.assertRaises(BoardHttpError):resolve_config(None,project=Path('/fixture'),factory=factory,runner=runner)
+            self.assertEqual(runner.calls,[])
 
     def test_explicit_url_error_does_not_fallback(self):
         runner = dump_runner({"common": {}, "nodes": []})
@@ -337,14 +297,8 @@ class ConfigSourceTests(unittest.TestCase):
             resolve_config(None, project=Path("/fixture"), factory=lambda url, **kw: Client(url), runner=runner)
         self.assertEqual(runner.calls, [])
 
-    def test_local_dump_failure_is_visible_not_empty_config(self):
-        def runner(command, cwd=None, capture_output=None, text=None, timeout=None):
-            return type("Done", (), {"returncode": 1, "stdout": "", "stderr": "CONFIG_READ_FAILED P1001"})()
-
-        with self.assertRaisesRegex(ReportError, "LOCAL_CONFIG_DUMP_FAILED"):
-            local_config_payload(Path("/fixture"), runner=runner)
-        with self.assertRaisesRegex(ReportError, "LOCAL_BOARD_PROJECT_NOT_AVAILABLE"):
-            local_config_payload(None, runner=runner)
+    def test_local_board_execution_is_disabled(self):
+        with self.assertRaisesRegex(ReportError,'LOCAL_BOARD_NOT_USED'):local_config_payload(Path('/fixture'))
 
     def test_discover_keeps_config_fields_but_not_secrets(self):
         payload = {"common": {"llm": {"apiKey": "do-not-save"}, "sls": {"topic": "s"}, "bizFields": [{"name": "event_code", "enabled": True}, {"name": "unused", "enabled": False}]},
@@ -359,18 +313,11 @@ class ConfigSourceTests(unittest.TestCase):
             self.assertEqual(value["bizFields"], ["event_code"])
             self.assertNotIn("do-not-save", raw)
 
-    def test_apps_discovery_follows_config_source(self):
-        online = dictionary()
-        client = FakeConfigClient()
-        self.assertEqual(read_apps(online, {"from": 1, "to": 2, "env": "prod"}, factory=lambda url, **kw: client), [{"name": "xlb-scm-web", "platform": "pc", "label": "SCM"}])
-        self.assertIn("/api/report/apps?", client.paths[-1])
-        local = dictionary()
-        local["configSource"] = {"kind": "local-dump", "selected": LOCAL_CONFIG_SOURCE, "fallback": True, "reason": "BOARD_HTTP_404"}
-        observed = [{"name": "SCM供应链", "platform": "pc"}]
-        runner = dump_runner({"common": {"apps": observed}, "nodes": []})
-        self.assertEqual(read_apps(local, {"from": 1, "to": 2, "env": "prod", "orderType": "quality_report"}, project=Path("/fixture"), runner=runner), observed)
-        self.assertIn("--apps", runner.calls[0]["command"])
-        self.assertIn("quality_report", runner.calls[0]["command"][-1])
+    def test_apps_do_not_trigger_server_log_queries(self):
+        d=dictionary();client=FakeConfigClient()
+        self.assertEqual(read_apps(d,{'from':1,'to':2,'env':'prod'},factory=lambda *a:client),d['apps'])
+        self.assertEqual(client.paths,[])
+        with self.assertRaisesRegex(ReportError,'CONFIG_ONLY_API_BOUNDARY'):BoardClient(bearer='fixture').get('/api/report/apps?env=prod')
 
     def test_missing_machine_token_uses_public_read_only_bearer(self):
         import report_connection
@@ -434,7 +381,7 @@ class ConfigSourceTests(unittest.TestCase):
         import report_connection
         for name in ("start_local", "prepare_local_token", "local_url"):
             self.assertFalse(hasattr(report_connection, name), name + " 应随本地服务一起移除")
-        self.assertEqual(report_connection.PROJECT_MARKER, "scripts/tracking-report-compute.ts")
+        self.assertFalse(hasattr(report_connection,"board_project"))
 
 
 if __name__ == "__main__":

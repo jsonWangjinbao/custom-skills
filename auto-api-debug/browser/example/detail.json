@@ -1,0 +1,15 @@
+{
+  "scenario": "打开订单详情",
+  "source": "example/contract.md · v1",
+  "build": "6d80c17d3635",
+  "method": "GET",
+  "path": "/api/detail",
+  "windowMs": 1200,
+  "actions": [{ "kind": "click", "selector": "#detail" }],
+  "checks": [
+    { "in": "query", "field": "id", "type": "string", "equals": "ORDER-01" },
+    { "in": "response", "field": "code", "type": "number", "equals": 0 },
+    { "in": "response", "field": "data.status", "type": "string", "equals": "已发货" }
+  ],
+  "ui": { "selector": "#status", "text": "已发货" }
+}

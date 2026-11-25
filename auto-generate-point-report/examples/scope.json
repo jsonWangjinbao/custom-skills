@@ -17,8 +17,10 @@
   "from": "2026-09-21T00:00:00+08:00",
   "to": "2026-09-28T00:00:00+08:00",
   "timezone": "Asia/Shanghai",
-  "appName": "xlb-scm-web",
-  "nodeKeys": ["delivery_note"],
+  "sourcePolicy": "node-key-v2",
+  "nodeKeys": [
+    "delivery_note"
+  ],
   "sls": {
     "project": "replace-with-configured-project",
     "logstore": "replace-with-configured-logstore",
@@ -31,6 +33,19 @@
   "orderNos": [],
   "includeIp": false,
   "events": [],
-  "fields": ["event_code", "event_id", "order_type", "order_fid", "action_result", "trace_id"],
-  "budget": {"requests": 1000, "rows": 1000000, "bytes": 1073741824, "seconds": 1800}
+  "fields": [
+    "event_code",
+    "event_id",
+    "order_type",
+    "order_fid",
+    "action_result",
+    "trace_id",
+    "client_platform"
+  ],
+  "budget": {
+    "requests": 1000,
+    "rows": 1000000,
+    "bytes": 1073741824,
+    "seconds": 1800
+  }
 }

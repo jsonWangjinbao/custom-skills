@@ -4,6 +4,10 @@ Claude Code 自定义技能集合。
 
 ## 技能列表
 
+### auto-api-debug
+
+按接口文档实现前端调用，通过 Chrome 扩展操作指定页面，检查请求、响应与渲染结果并回归。扩展、本机 CLI 和示例随 skill 一起分发。[安装与运行](auto-api-debug/reference/browser-integration.md)
+
 ### auto-debug
 
 自动调试技能，基于知识库辅助定位和修复 Bug。

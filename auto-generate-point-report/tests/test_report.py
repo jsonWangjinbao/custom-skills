@@ -11,11 +11,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-BOARD_PROJECT = Path(os.environ.get("CHAIN_BOARD_PROJECT") or Path(__file__).resolve().parents[3] / "xlb-chain-board").resolve()
+BOARD_PROJECT = Path(__file__).resolve().parents[1] / "runtime"  # legacy fixture name; bundled runtime only
 SCRIPTS = BOARD_PROJECT / "reporting"
 sys.path.insert(0, str(SCRIPTS))
-from report_core import ReportError, atomic_json, bind_scope, build_query, canonical, digest, expected_compute_scope, load_json, normalize_scope, sanitize_config
-from report_collect import Collector, SlsClient, TransientError, iter_pieces
+from report_core import LIMIT, SOURCE_POLICY, ReportError, atomic_json, bind_scope, canonical, digest, expected_compute_scope, load_json, normalize_scope, sanitize_config
+from report_collect import BoardRowsClient, Collector, SplitWindow, TransientError, iter_pieces, rows_request
 from report_analyze import analyze, check, mask_ip
 
 
@@ -84,8 +84,7 @@ class FakeClient:
             if error:
                 return {"progress": error, "rows": []}
         rows = [r for r in self.rows if start*1000 <= int(r["timestamp"]) < end*1000]
-        cap = int(query.rsplit("limit ", 1)[1])
-        return {"progress": "Complete", "rows": rows[:cap]}
+        return {"progress": "Complete", "rows": rows[:self.cap or LIMIT]}
 
 
 class Clock:
@@ -110,7 +109,7 @@ class PipelineTests(unittest.TestCase):
     def fetch(self, rows, s=None, **kwargs):
         s = s or scope()
         write_kpi(s, self.out)
-        client = FakeClient(rows)
+        client = FakeClient(rows, cap=kwargs.get("page_limit"))
         result = Collector(s, self.out, "fetch", client, **kwargs).run()
         return client, result
 
@@ -125,34 +124,29 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(evidence["businessMetrics"]["fail"], 0)
 
     def test_input_rejects_future_env_and_naive_dates(self):
-        for key, value in (("env", "production"), ("from", "2026-09-21T00:00:00"), ("to", "2999-01-01T00:00:00+08:00"), ("fields", ["api_response"]), ("fields", ["driver_phone"]), ("eventCodes", ["confirm';drop table log"]), ("budget", {"requests": 1001})):
+        for key, value in (("env", "production"), ("from", "2026-09-21T00:00:00"), ("to", "2999-01-01T00:00:00+08:00"), ("fields", ["api_response"]), ("fields", ["driver_phone"]), ("eventCodes", ["confirm';drop table log"]), ("budget", {"requests": 0})):
             raw = raw_scope()
             raw[key] = value
             with self.subTest(key=key), self.assertRaises(ReportError):
                 normalize_scope(raw)
 
-    def test_sql_scoping_escape_and_no_offset(self):
+    def test_rows_request_is_structured_and_leaves_escaping_to_board(self):
         raw = raw_scope()
-        raw["appName"] = "vendor's-app"
         raw["orderFids"] = ["A'B"]
         s = normalize_scope(raw)
-        query = build_query(s, s["start"], s["end"])
-        self.assertIn("vendor''s-app", query)
-        self.assertIn("json_array_contains", query)
-        self.assertIn("'A''B'", query)
-        self.assertNotIn("offset", query)
-        self.assertNotIn("event_type in", query)  # 单据范围不混无关联 PV。
-        self.assertIn('"__tag__:__client_ip__"', query)
-        self.assertNotIn('"user" as', query)
+        params = rows_request(s, s["start"], s["start"] + 3600)
+        self.assertEqual(set(params), {"env", "nodeKey", "eventFrom", "eventTo", "logFrom", "logTo", "fields", "orderFids", "orderNos", "includeIp"})
+        self.assertEqual((params["eventFrom"], params["eventTo"]), (s["start"], s["end"]))
+        self.assertEqual((params["logFrom"], params["logTo"]), (s["start"], s["start"] + 3600))
+        self.assertEqual(params["orderFids"], ["A'B"])
+        self.assertIs(params["includeIp"], True)
+        self.assertNotIn("select", json.dumps(params))
 
     def test_multi_source_scope_filters_all_rows_and_dedupes_per_app(self):
         raw = raw_scope()
         raw["appNames"] = ["sample-web", "sample-rn"]
         raw["sls"]["topics"] = ["sample", "sample-rn-topic"]
         s = normalize_scope(raw)
-        query = build_query(s, s["start"], s["end"])
-        self.assertIn("json_extract_scalar(app, '$.name') in ('sample-rn','sample-web')", query)
-        self.assertIn("__topic__ in ('sample','sample-rn-topic')", query)
         self.assertEqual(expected_compute_scope(s)["apps"], ["sample-rn", "sample-web"])
         self.assertEqual(expected_compute_scope(s)["topics"], ["sample", "sample-rn-topic"])
         rn = row("same-event", "success", app_name="sample-rn", topic="sample-rn-topic")
@@ -442,7 +436,6 @@ class PipelineTests(unittest.TestCase):
         raw = raw_scope()
         raw["businessPageIds"] = ["sample-page"]
         s = normalize_scope(raw, now=1800000000)
-        self.assertIn("json_extract_scalar(page, '$.id') in ('sample-page')", build_query(s, s["start"], s["end"]))
         self.fetch([row("a", "fail", page_id="other-page"), row("b", "success", 2)], s)
         analyze(self.out)
         with self.assertRaisesRegex(ReportError, "scopeMismatch"):
@@ -476,21 +469,84 @@ class PipelineTests(unittest.TestCase):
 
 
 class AdapterTests(unittest.TestCase):
-    @unittest.skipUnless(importlib.util.find_spec("aliyun"), "仅 SDK 适配器测试需要安装 requirements；其余测试标准库即可")
-    def test_official_sdk_contract_no_network(self):
-        from aliyun.log import GetLogsResponse
-        environment = {"SLS_ENDPOINT": "cn-hangzhou.log.aliyuncs.com", "SLS_ACCESS_KEY_ID": "fixture-id", "SLS_ACCESS_KEY_SECRET": "fixture"}
-        with patch.dict("os.environ", environment, clear=True):
-            client = SlsClient(scope())
-        response = GetLogsResponse({"meta": {"progress": "Complete", "count": 1}, "data": [{"b_event_id": "a", "timestamp": "1789920001000"}]}, {})
-        with patch.object(client.client, "get_logs", return_value=response) as query:
-            result = client.query(scope()["start"], scope()["end"], "* | select count(*) from log", 10)
-        self.assertEqual(result["progress"], "Complete")
-        self.assertEqual(result["rows"][0]["b_event_id"], "a")
-        request = query.call_args[0][0]
-        self.assertEqual(request.get_offset(), 0)
-        self.assertEqual(request.get_from(), 1789920000)
-        self.assertEqual(client.client.timeout, 10)
+    """看板代查客户端：只替换传输，拆窗/重试语义沿用 Collector；不访问网络。"""
+
+    def setUp(self):
+        # 不读取开发者本机的机器密钥或连接文件。
+        for patcher in (patch.dict(os.environ, {}, clear=True), patch("report_connection.Path.home", return_value=Path("/nonexistent-home"))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def node_scope(self):
+        raw = raw_scope()
+        raw.pop("appName")
+        raw["sourcePolicy"] = SOURCE_POLICY
+        return normalize_scope(raw, now=1800000000)
+
+    def connection(self, *outcomes):
+        sent = []
+
+        class Connection:
+            def __init__(self, netloc, timeout):
+                self.netloc, self.timeout = netloc, timeout
+
+            def request(self, method, path, body, headers):
+                sent.append({"netloc": self.netloc, "timeout": self.timeout, "method": method, "path": path, "body": body, "headers": headers})
+
+            def getresponse(self):
+                outcome = outcomes[len(sent) - 1]
+                if isinstance(outcome, Exception):
+                    raise outcome
+                status, body = outcome
+                data = json.dumps(body).encode("utf-8")
+                return type("Response", (), {"status": status, "read": lambda self, limit: data[:limit]})()
+
+            def close(self):
+                pass
+        return Connection, sent
+
+    def test_posts_structured_scope_with_public_token_and_keep_alive(self):
+        s = self.node_scope()
+        connection, sent = self.connection((200, {"success": True, "data": {"progress": "Complete", "rows": [{"b_event_id": "a"}]}}))
+        params = rows_request(s, s["start"], s["start"] + 3600)
+        with patch("report_collect.HTTPSConnection", connection):
+            result = BoardRowsClient(s).query(s["start"], s["start"] + 3600, params, 500)
+        self.assertEqual(result, {"progress": "Complete", "rows": [{"b_event_id": "a"}]})
+        request = sent[0]
+        self.assertEqual((request["netloc"], request["method"], request["path"], request["timeout"]), ("board.example.com", "POST", "/api/report/rows", 60))
+        from report_connection import PUBLIC_REPORT_TOKEN
+        self.assertEqual(request["headers"]["Authorization"], "Bearer " + PUBLIC_REPORT_TOKEN)
+        # 线上实测：带 Connection: close 时网关会截断约 16MB 以上的 chunked 响应，必须保持 keep-alive。
+        self.assertNotIn("connection", {key.lower() for key in request["headers"]})
+        self.assertEqual(json.loads(request["body"]), params)
+
+    def test_board_errors_map_to_collector_semantics(self):
+        from http.client import IncompleteRead
+        s = self.node_scope()
+        params = rows_request(s, s["start"], s["start"] + 3600)
+        cases = [
+            ((413, {"success": False, "code": "REPORT_ROWS_TOO_LARGE"}), SplitWindow, "WINDOW_FULL"),
+            ((429, {"success": False, "code": "REPORT_RATE_LIMITED", "retryable": True}), TransientError, "BOARD_TRANSIENT"),
+            ((503, {"success": False, "code": "SLS_TRANSIENT", "retryable": True}), TransientError, "BOARD_TRANSIENT"),
+            ((502, {"success": False, "code": "SLS_ParameterInvalid", "retryable": False}), ReportError, "SLS_ParameterInvalid"),
+            ((502, "<html>bad gateway</html>"), TransientError, "BOARD_TRANSIENT"),
+            ((401, {"success": False, "code": "REPORT_TOKEN_INVALID"}), ReportError, "REPORT_TOKEN_INVALID"),
+            ((400, {"success": False, "code": "INVALID_REPORT_ROWS_SCOPE"}), ReportError, "INVALID_REPORT_ROWS_SCOPE"),
+            ((404, {"success": False}), ReportError, "BOARD_ROWS_API_UNAVAILABLE"),
+            ((302, {}), ReportError, "BOARD_REDIRECT_REJECTED"),
+            ((200, {"success": False}), ReportError, "INVALID_BOARD_ENVELOPE"),
+            # 大响应传输中途断连抛 IncompleteRead（非 OSError），曾绕过 Collector 直接崩溃。
+            (IncompleteRead(b"partial"), TransientError, "BOARD_TRANSIENT"),
+            (ConnectionResetError(), TransientError, "BOARD_TRANSIENT"),
+        ]
+        for outcome, error, code in cases:
+            connection, _ = self.connection(outcome)
+            with self.subTest(code=code, outcome=repr(outcome)[:40]), patch("report_collect.HTTPSConnection", connection), self.assertRaisesRegex(error, "^" + code + "$"):
+                BoardRowsClient(s).query(s["start"], s["start"] + 3600, params, 30)
+
+    def test_legacy_app_scope_is_never_sent_to_board(self):
+        with patch("report_collect.HTTPSConnection", side_effect=AssertionError("network forbidden")), self.assertRaisesRegex(ReportError, "BOARD_ROWS_REQUIRE_NODE_SCOPE"):
+            BoardRowsClient(scope()).query(0, 1, {}, 30)
 
 
 if __name__ == "__main__":

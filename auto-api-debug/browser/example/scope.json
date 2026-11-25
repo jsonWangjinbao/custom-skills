@@ -1,0 +1,9 @@
+{
+  "env": "development",
+  "pageOrigin": "http://127.0.0.1:4178",
+  "apiOrigin": "http://127.0.0.1:4178",
+  "endpoints": [
+    { "method": "GET", "path": "/api/orders" },
+    { "method": "GET", "path": "/api/detail" }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "浏览器接口联调",
+  "version": "1.0.0",
+  "description": "为当前标签页的指定业务接口生成脱敏联调证据。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsPhyKVcGWhvnKyuxEUACvuaA3xTqwuQvHUjEKTnGIiCB42+n69u0tDdrEiCoyiDZAO5O1hteb5nT46tZoMrTCLnVzJppEmyc5d5lGR8WnYtB5QyJCjysdUpEdU/2uQIyWjKC7YShLlbcwwEJqOKjE1oTMekt+ZEdjl85oGM9AIy5scU0z4eh7G1Kq41qc8o9/VRsJIO4vYWtS6BpNEB0P1tf0mrC+YpbssFJTAaRgubwRnXH8x9P3DeA3JhChKTJrKXEfcu2+bI1GH32VC+LcsrnV7qIwRQbOI9WSI1sXzC+qhkcv7GhkemybOWrPUWQEyjuDqiFpGNuRcV/UrRAOwIDAQAB",
+  "permissions": ["debugger", "nativeMessaging", "activeTab", "scripting"],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "worker.mjs",
+    "type": "module"
+  }
+}

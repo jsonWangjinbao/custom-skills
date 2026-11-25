@@ -24,120 +24,41 @@ def prepared(scope_value, out, kpi=None):
 
 
 class ComputeCommandTests(unittest.TestCase):
-    def test_command_preloads_quota_stub_before_analyzer(self):
-        s = scope()
-        command = compute_command(Path("/fixture"), Path("/out/dictionary.json"), Path("/out/scope.snapshot.json"), Path("/out"), heap_mb(s))
-        text = " ".join(str(part) for part in command)
-        self.assertIn("scripts/tracking-report-compute.ts", text)
-        self.assertIn("./scripts/quota-stub.ts", text)
-        # 配额桩必须早于分析器脚本加载，否则会去抢数据库共享租约。
-        self.assertLess(text.index("quota-stub.ts"), text.index("tracking-report-compute.ts"))
-        self.assertIn("--max-old-space-size=", text)
-        self.assertIn("--memory-mb", text)
+    def test_command_uses_bundled_node_without_server_or_tsx(self):
+        command=compute_command(None,None,None,Path('/out'),1024)
+        self.assertIn('runtime/compute.cjs',' '.join(command))
+        self.assertFalse(any('tsx' in p or 'quota-stub' in p for p in command))
+        self.assertIn('--max-old-space-size=1024',command)
 
-    def test_heap_scales_with_window_and_is_capped(self):
-        base = scope()
-        self.assertEqual(heap_mb(base), 4096)  # 3 小时窗
-        long_window = dict(base, end=base["start"] + 72 * 3600)
-        self.assertEqual(heap_mb(long_window), 16384)
-        huge = dict(base, end=base["start"] + 31 * 86400)
-        self.assertEqual(heap_mb(huge), 16384)  # 封顶，不无界申请
+    def test_heap_is_bounded_by_local_machine_and_can_be_explicit(self):
+        self.assertGreaterEqual(heap_mb(scope()),512)
+        self.assertLessEqual(heap_mb(scope()),16384)
+        self.assertEqual(heap_mb(dict(scope(),memoryMb=2048)),2048)
 
 
 class RunComputeTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.out = Path(self.tmp.name)
-        self.scope = scope()
+    def test_changed_scope_cannot_reuse_kpi(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);s=scope();write_kpi(s,out,kpi_fixture(s,fingerprint='other-scope'))
+            with self.assertRaisesRegex(ReportError,'STALE_OR_INCOMPLETE_KPI_RESULT'):
+                run_compute(s,out)
 
-    def tearDown(self):
-        self.tmp.cleanup()
+    def test_finished_kpi_is_reused_offline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);s=scope();write_kpi(s,out)
+            result=run_compute(s,out)
+            self.assertEqual(result['events'],900)
 
-    def test_finished_kpi_is_reused_offline_without_spawning_node(self):
-        prepared(self.scope, self.out, kpi_fixture(self.scope))
-        calls = []
-
-        def runner(command, project, timeout):
-            calls.append(command)
-            return 0, ""
-
-        result = run_compute(self.scope, self.out, project=Path("/fixture"), runner=runner)
-        self.assertEqual(calls, [])
-        self.assertTrue(result["complete"])
-        self.assertEqual(result["computeRunId"], "compute-fixture")
-
-    def test_changed_scope_refuses_to_reuse_previous_kpi(self):
-        prepared(self.scope, self.out, kpi_fixture(self.scope))
-        other = normalize_scope({**raw_scope(), "to": "2026-09-21T04:00:00+08:00"}, now=1800000000)
-        # 范围快照先拦住：换窗口必须换新目录，不允许在同一目录里改口。
-        with self.assertRaisesRegex(ReportError, "SCOPE_CHANGED_USE_NEW_DIRECTORY"):
-            run_compute(other, self.out, project=Path("/fixture"), runner=lambda *a: self.fail("不应启动 node"))
-        # 快照一致但产物来自别的范围：由 kpi 指纹拦住，同样不启动 node。
-        (self.out / "scope.snapshot.json").unlink()
-        write_kpi(self.scope, self.out, kpi_fixture(other))
-        with self.assertRaisesRegex(ReportError, "KPI_SCOPE_CHANGED_USE_NEW_DIRECTORY"):
-            run_compute(self.scope, self.out, project=Path("/fixture"), runner=lambda *a: self.fail("不应启动 node"))
-
-    def test_resume_exit_code_keeps_same_run_until_success(self):
-        prepared(self.scope, self.out)
-        attempts = []
-
-        def runner(command, project, timeout):
-            attempts.append(timeout)
-            if len(attempts) < 3:
-                return RESUME_EXIT, ""
-            write_kpi(self.scope, self.out)  # 子进程成功时会同时写出产物与同级摘要
-            return 0, json.dumps({"ok": True, "data": {"computeRunId": "compute-fixture", "events": 900}})
-
-        result = run_compute(self.scope, self.out, project=Path("/fixture"), runner=runner)
-        self.assertEqual(len(attempts), 3)
-        self.assertEqual(result["invocations"], 3)
-        self.assertEqual(result["computeSummary"]["events"], 900)
-        self.assertTrue(result["complete"])
-
-    def test_failure_exit_is_visible_with_detail(self):
-        prepared(self.scope, self.out)
-        with self.assertRaisesRegex(ReportError, "COMPUTE_FAILED") as raised:
-            run_compute(self.scope, self.out, project=Path("/fixture"), runner=lambda *a: (1, '{"ok":false,"error":"EVENT_ID_CONFLICT"}'))
-        self.assertIn("EVENT_ID_CONFLICT", str(raised.exception.details))
-
-    def test_budget_exhaustion_asks_for_resume_not_silent_success(self):
-        prepared(self.scope, self.out)
-        clock = Clock()
-        calls = []
-
-        def runner(command, project, timeout):
-            calls.append(timeout)
-            clock.sleep(3600)  # 每次调用都耗尽预算
-            return RESUME_EXIT, ""
-
-        with patch("report_compute.time.monotonic", clock.read):
-            with self.assertRaisesRegex(ReportError, "COMPUTE_BUDGET_RESUME_SAME_RUN"):
-                run_compute(self.scope, self.out, project=Path("/fixture"), runner=runner)
-        self.assertEqual(len(calls), 1)
-        self.assertFalse((self.out / "kpi.json").exists())
-
-    def test_missing_project_or_inputs_are_explicit(self):
-        prepared(self.scope, self.out)
-        # 不依赖测试进程的 cwd：显式把仓库定位桩成空，才能验证「找不到看板仓库」这条路径。
-        with patch("report_compute.board_project", return_value=None):
-            with self.assertRaisesRegex(ReportError, "LOCAL_BOARD_PROJECT_NOT_AVAILABLE"):
-                run_compute(self.scope, self.out, project=None, runner=lambda *a: self.fail("不应启动 node"))
-        with tempfile.TemporaryDirectory() as empty:
-            with self.assertRaisesRegex(ReportError, "COMPUTE_INPUT_MISSING"):
-                run_compute(self.scope, empty, project=Path("/fixture"), runner=lambda *a: self.fail("不应启动 node"))
-
-    def test_dry_run_prints_command_without_touching_network(self):
+    def test_dry_run_never_requires_credentials(self):
         from point_report import main
-        with tempfile.TemporaryDirectory() as folder:
-            spath = Path(folder) / "scope.json"
-            atomic_json(spath, {k: v for k, v in self.scope.items() if k not in ("schemaVersion", "start", "end")})
-            with patch("point_report.board_project", return_value=Path("/fixture")), redirect_stdout(io.StringIO()) as stdout:
-                self.assertEqual(main(["compute", "--scope", str(spath), "--out", folder, "--dry-run"]), 0)
-            result = json.loads(stdout.getvalue())["data"]
-            self.assertFalse(result["networkCalled"])
-            self.assertIsNone(result["query"])
-            self.assertIn("scripts/tracking-report-compute.ts", " ".join(result["command"]))
+        from test_standalone import fixture
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);s=fixture(out)
+            from report_core import build_scope
+            raw=build_scope(load_json(out/'dictionary.json'),'SCM','delivery_note','2026-11-12 至 2026-11-12','prod',now=1794542400,source_policy='node-key-v2');atomic_json(out/'scope.json',raw)
+            with redirect_stdout(io.StringIO()) as stdout:
+                code=main(['compute','--scope',str(out/'scope.json'),'--out',str(out),'--dry-run'])
+            self.assertEqual(code,0,stdout.getvalue());self.assertFalse(json.loads(stdout.getvalue())['data']['networkCalled'])
 
 
 class KpiValidationTests(unittest.TestCase):

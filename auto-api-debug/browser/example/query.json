@@ -1,0 +1,18 @@
+{
+  "scenario": "按门店筛选订单",
+  "source": "example/contract.md · v1",
+  "build": "738348d9b265",
+  "method": "GET",
+  "path": "/api/orders",
+  "windowMs": 1200,
+  "actions": [
+    { "kind": "fill", "selector": "#store", "value": "TEST-01" },
+    { "kind": "click", "selector": "#query" }
+  ],
+  "checks": [
+    { "in": "query", "field": "storeId", "type": "string", "equals": "TEST-01" },
+    { "in": "response", "field": "code", "type": "number", "equals": 0, "publicValues": [0, 4001] },
+    { "in": "response", "field": "data.0.id", "type": "string", "equals": "ORDER-01" }
+  ],
+  "ui": { "selector": "#result", "text": "ORDER-01" }
+}

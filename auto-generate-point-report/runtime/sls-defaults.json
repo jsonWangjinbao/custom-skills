@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "endpoint": "cn-hangzhou.log.aliyuncs.com",
+  "project": "tracking-point-project",
+  "logstore": "prod_tracking_point_log"
+}

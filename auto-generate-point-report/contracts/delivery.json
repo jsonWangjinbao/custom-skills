@@ -1,0 +1,313 @@
+{
+  "contractVersion": 1,
+  "versions": {
+    "actions": 5,
+    "trackingTasks": 3,
+    "validation": 2,
+    "repositoryDiscovery": 1,
+    "repositorySelection": 1,
+    "request": 1
+  },
+  "reportSections": [
+    "本期重点",
+    "真实单据经过",
+    "本期行动",
+    "最值得补的埋点",
+    "上期进展与待查事项",
+    "证据与口径"
+  ],
+  "sectionGuidance": [
+    "本期建议谁决定或安排什么；依据与不能判断的事项。",
+    "只描述有证据的过程和后续；解释代表性，无案例则明确缺口。",
+    "优先动作、执行角色、验收与次要候选取舍。",
+    "现在知道什么，补齐后能判断什么、改变什么行动；实施包按需生成。",
+    "上期实施与效果的证据状态，以及需要补查的事项。",
+    "固定范围、数据来源、实质限制和底稿；技术细节折叠。"
+  ],
+  "contextSections": {
+    "business-model.md": [
+      "范围与版本",
+      "流程与分支",
+      "关联与边界",
+      "证据与未知项"
+    ],
+    "tracking-audit.md": [
+      "审计范围",
+      "事件覆盖与关联",
+      "发现与补齐建议",
+      "指标适用性"
+    ]
+  },
+  "modes": {
+    "report": {
+      "description": "用户明确只要报告时使用；不能由模型自行降级",
+      "requiredFiles": [
+        "report.md",
+        "actions.json",
+        "business-model.md",
+        "validation.json",
+        "交付入口.md"
+      ]
+    },
+    "implementation": {
+      "description": "默认完整交付；有补点事项就交 ready/blocked 任务包，证据不足不伪造实施规格",
+      "requiredFiles": [
+        "report.md",
+        "actions.json",
+        "business-model.md",
+        "validation.json",
+        "交付入口.md"
+      ]
+    }
+  },
+  "codeReviewFiles": [
+    "tracking-audit.md",
+    "repository-discovery.json",
+    "repository-selection.json"
+  ],
+  "evidenceFiles": [
+    "evidence.json",
+    "kpi.json",
+    "quality.json"
+  ],
+  "requiredText": {
+    "action": [
+      "id",
+      "title",
+      "goal",
+      "decisionBasis",
+      "action",
+      "ownerRole",
+      "status"
+    ],
+    "acceptance": [
+      "metric",
+      "denominator",
+      "window",
+      "successCriterion"
+    ],
+    "focus": [
+      "headline",
+      "judgment",
+      "scope",
+      "priorityReason"
+    ],
+    "decision": [
+      "request",
+      "rationale",
+      "cannotConclude",
+      "ownerRole"
+    ],
+    "gain": [
+      "before",
+      "after",
+      "decision"
+    ],
+    "trackingSpec": [
+      "question",
+      "gap",
+      "changeType",
+      "trigger",
+      "fields",
+      "linkage",
+      "proof"
+    ],
+    "trackingTask": [
+      "id",
+      "actionId",
+      "status",
+      "goal"
+    ],
+    "target": [
+      "repoName",
+      "rootHint"
+    ],
+    "sourceFile": [
+      "path",
+      "symbol",
+      "sha256"
+    ],
+    "eventContract": [
+      "mode",
+      "nodeKey",
+      "platform",
+      "eventCode",
+      "eventVersion",
+      "wrapper",
+      "trigger",
+      "relation"
+    ],
+    "fieldMapping": [
+      "name",
+      "type",
+      "source",
+      "when",
+      "missing"
+    ],
+    "blocker": [
+      "question",
+      "evidenceNeeded"
+    ],
+    "case": [
+      "given",
+      "when",
+      "then"
+    ],
+    "automated": [
+      "command",
+      "expectedBefore",
+      "expectedAfter"
+    ],
+    "manual": [
+      "reason",
+      "procedure",
+      "expected"
+    ],
+    "verificationTask": [
+      "question",
+      "source",
+      "passDecision",
+      "failDecision"
+    ],
+    "dataTask": [
+      "unlocksDecision"
+    ],
+    "validationReview": [
+      "priority",
+      "case",
+      "tracking",
+      "readability"
+    ],
+    "story": [
+      "documentKey",
+      "actionCode",
+      "representativeness",
+      "limits"
+    ],
+    "previousRecord": [
+      "id",
+      "summary"
+    ],
+    "deploymentEvidence": [
+      "source",
+      "finding"
+    ],
+    "assessment": [
+      "state",
+      "basis"
+    ],
+    "acceptanceBasis": [
+      "status",
+      "explanation"
+    ]
+  },
+  "enums": {
+    "deliveryMode": [
+      "report",
+      "implementation"
+    ],
+    "actionKind": [
+      "business",
+      "verification",
+      "data"
+    ],
+    "resultSource": [
+      "available",
+      "unavailable",
+      "definition-only"
+    ],
+    "previousSummary": [
+      "none",
+      "pending",
+      "reviewed"
+    ],
+    "previousState": [
+      "not-started",
+      "implemented-awaiting-data",
+      "supported",
+      "not-supported",
+      "insufficient-evidence"
+    ],
+    "storyOutcome": [
+      "success-after-failure",
+      "not-observed",
+      "unknown"
+    ],
+    "focus": [
+      "actionable",
+      "no-action"
+    ],
+    "taskStatus": [
+      "ready",
+      "blocked"
+    ],
+    "eventMode": [
+      "reuse",
+      "add"
+    ],
+    "validationMode": [
+      "production",
+      "synthetic"
+    ],
+    "checkStatus": [
+      "passed",
+      "failed",
+      "not-run"
+    ],
+    "assessmentState": [
+      "confirmed",
+      "unverified"
+    ],
+    "assessmentBasis": [
+      "observation",
+      "source-code",
+      "raw-events",
+      "business-records"
+    ],
+    "acceptanceBasis": [
+      "proposal",
+      "agreed",
+      "contract"
+    ],
+    "requestIntent": [
+      "full",
+      "report-only"
+    ]
+  },
+  "lists": {
+    "acceptance": [
+      "functional",
+      "guardrails"
+    ],
+    "implementation": [
+      "steps",
+      "preserve",
+      "outOfScope"
+    ],
+    "verification": [
+      "commands",
+      "reporting"
+    ]
+  },
+  "rootRequired": [
+    "schemaVersion",
+    "deliveryMode",
+    "codeReview",
+    "fingerprint",
+    "goals",
+    "resultSources",
+    "previousActions",
+    "focus",
+    "decision",
+    "story",
+    "items",
+    "requestDigest"
+  ],
+  "outputLayout": {
+    "version": 1,
+    "workDirectory": ".work",
+    "report": "业务报告.md",
+    "implementationDirectory": "AI补点实施包"
+  },
+  "defaultIntent": "full"
+}

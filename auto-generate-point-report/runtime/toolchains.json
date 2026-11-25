@@ -1,0 +1,12 @@
+{
+  "nodeVersion": "22.21.1",
+  "source": "https://nodejs.org/download/release/v22.21.1/SHASUMS256.txt",
+  "artifacts": {
+    "darwin-arm64": {"sha256": "c170d6554fba83d41d25a76cdbad85487c077e51fa73519e41ac885aa429d8af", "extension": "tar.gz"},
+    "darwin-x64": {"sha256": "8e3dc89614debe66c2a6ad2313a1adb06eb37db6cd6c40d7de6f7d987f7d1afd", "extension": "tar.gz"},
+    "linux-arm64": {"sha256": "c86830dedf77f8941faa6c5a9c863bdfdd1927a336a46943decc06a38f80bfb2", "extension": "tar.gz"},
+    "linux-x64": {"sha256": "219a152ea859861d75adea578bdec3dce8143853c13c5187f40c40e77b0143b2", "extension": "tar.gz"},
+    "win-arm64": {"sha256": "b9d7faacd0b540b8b46640dbc8f56f4205ff63b79dec700d4f03d36591b0318f", "extension": "zip"},
+    "win-x64": {"sha256": "3c624e9fbe07e3217552ec52a0f84e2bdc2e6ffa7348f3fdfb9fbf8f42e23fcf", "extension": "zip"}
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "source": "xlb-chain-board",
+  "commit": "19d70c3a203279cec85935f65d89eb3e38a189bc",
+  "files": {
+    "reporting/report_core.py": "61c1f00dce49bf866f4f8149e5526a250bc7736d9919d9c215f793facfc89ae3",
+    "reporting/report_collect.py": "680c38c3bcc816e17e9bc05af7b7ab05d69f0583a04d60bce36eff54b08c0ff1",
+    "reporting/report_analyze.py": "375da8bee794c693790885b3ee2f328e9f9a6273996cf7e26ce6c0e828245992",
+    "reporting/report_verify.py": "d8cb988a6edadba51c2ec59856714e2f57f6f25f68c52537160a153df34d2016",
+    "reporting/report_config.py": "ddc6c17fa710061874a77c48c27733a2935d3df92291e1de1fe10a862cf4675a",
+    "reporting/report_connection.py": "876b8f25e9411da4272c5beec05642b9b34e996eb937136c9a4063a48db9f8f6",
+    "src/lib/tracking/chainAnalyzer.ts": "93e8acdf44622d8a0686126628279b1a7cbb21ac85307f2116ad17cc837f81f1",
+    "src/lib/tracking/normalizeEvent.ts": "a8503c45751804d0015f729f2bc52905b26b4d37a1572ac03528a166dda4cb3c",
+    "src/lib/tracking/queryProjection.ts": "f760ca5915e97b88e4038069f7a70630c2f662dbc26b314d0974441e827bb20d",
+    "src/lib/tracking/queryTypes.ts": "93d019f8b3e32596bfb243064a600a0e2a9df7e68051b944341866ec3a01eb07",
+    "src/lib/tracking/queryAnalysis.ts": "57c7b1c8ecd72d4c61b99949e566fc72924e924dd69c47d8a65a329aefa268c6",
+    "src/lib/tracking/reportConfigAdapter.ts": "5f1889be2e06863509ede3287f5dc8959e2609c073597f41535441611f5089c0",
+    "src/lib/config/types.ts": "8c741cadca66f338ee400ff36dd1d6a80f2eadc4877699304e119329715e1919",
+    "src/lib/serviceError.ts": "318d9a4ae4ee0bee20d8f8c3a2cb369e9c2e43cf1fcf12740a6f120e3c70b3b0",
+    "src/lib/tracking/configStore.ts": "497eae3a915c71f81b555a77a1f04c3865f0853793a5649cd3779d21419a06ac",
+    "src/lib/tracking/querySummary.ts": "6a7120a3f30e6fb08b39f7a36e1b9fcb422e1f1d4ca2d369fdcdbf3a1fcf8cf8",
+    "src/lib/tracking/queryRepository.ts": "0f448f29070d0cd7cbdd7d27df6818fcec891269c5e7f9a0cd5edf78da7e414f",
+    "src/lib/tracking/reportCompute.ts": "56b6058761cf0964f8f2170158218b60cf1ab662f25c4b5130432063daa0d05f",
+    "src/lib/tracking/slsStore.ts": "e6492aef729b9399f532784f1c1c6f2c0548c0e0cf0f963e3eed09cba0887ee3",
+    "src/lib/tracking/vtStore.ts": "5d4896d2031579fa10d7de916bac04cc902ad733da88a4e3a7d800b4dbd0c66a"
+  },
+  "extraction": {
+    "lib/tracking/chainAnalyzer.ts": null,
+    "lib/tracking/normalizeEvent.ts": null,
+    "lib/tracking/queryProjection.ts": null,
+    "lib/tracking/queryTypes.ts": null,
+    "lib/tracking/queryAnalysis.ts": null,
+    "lib/tracking/reportConfigAdapter.ts": null,
+    "lib/config/types.ts": null,
+    "lib/serviceError.ts": null,
+    "lib/tracking/configStore.ts": [
+      "RESULT_NAMES",
+      "OUTCOME_NAMES",
+      "EXTERNAL_DOC_TYPE_NAMES",
+      "profileOfNode",
+      "topoOrderNodeIds",
+      "buildDisplayConfig"
+    ],
+    "lib/tracking/querySummary.ts": [
+      "summaryFacts"
+    ],
+    "lib/tracking/queryRepository.ts": [
+      "identityOf",
+      "canonicalEqual",
+      "comparable"
+    ],
+    "lib/tracking/reportCompute.ts": [
+      "canonicalJson",
+      "createDedupe",
+      "analyzeEvents"
+    ],
+    "lib/tracking/slsStore.ts": [
+      "TYPE_MAP",
+      "parseJsonField",
+      "parseProjectedValue",
+      "mapRowToEvent",
+      "mapSlsRecord"
+    ],
+    "lib/tracking/vtStore.ts": [
+      "TYPE_MAP",
+      "NUMBER_FIELDS",
+      "BOOLEAN_FIELDS",
+      "JSON_FIELDS",
+      "USER_FIELDS",
+      "fromVtEnvironment",
+      "restoreBizValue",
+      "mapVtRecord"
+    ]
+  },
+  "note": "Source hashes describe the actual build inputs, including any uncommitted upstream changes. Consumers do not need the upstream checkout."
+}
