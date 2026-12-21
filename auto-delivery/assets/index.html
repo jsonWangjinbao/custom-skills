@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>研发交付工作台</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+</head>
+<body>
+<header><div class="bar"><strong><span class="mark" aria-hidden="true"></span>研发交付工作台</strong><span id="project"></span><span id="connection" role="status">连接中</span></div></header>
+<main>
+<section id="home" hidden>
+  <div class="heading overview">
+    <div><h1>需求总览</h1><p id="totals"></p></div>
+    <button id="newItem" class="primary"><span class="plus" aria-hidden="true"></span>新增需求</button>
+  </div>
+  <div id="groups"></div>
+</section>
+<dialog id="createDialog" aria-labelledby="createTitle" aria-describedby="createHint"><form id="createForm">
+  <div class="dialog-header">
+    <div class="dialog-title"><span class="dialog-icon" aria-hidden="true"><span class="plus"></span></span><h2 id="createTitle">新增需求</h2></div>
+    <p id="createHint" class="muted">填写名称和迭代，创建后进入需求输入。</p>
+  </div>
+  <div id="createFields" class="fields"></div>
+  <p id="createError" role="alert"></p>
+  <div class="buttons"><button type="button" id="cancel">取消</button><button class="primary" type="submit">创建并进入</button></div>
+</form></dialog><datalist id="iterations"></datalist>
+<section id="detail" hidden>
+  <button class="back" id="back">← 需求首页</button>
+  <div class="heading"><div><h1 id="itemName"></h1><p class="lead" id="context"></p></div></div>
+  <nav id="steps" aria-label="交付阶段"></nav>
+  <div class="stage-content">
+  <section id="intake">
+    <h2>需求输入</h2>
+    <details class="panel" id="metadata"><summary>需求基本信息</summary><div id="editFields" class="fields"></div></details>
+    <label class="scenario" for="description">需求描述
+      <textarea id="description" rows="4" placeholder="描述业务场景、操作和预期结果，也可以直接提供下方资料。"></textarea>
+    </label>
+    <div id="sources"></div>
+    <div class="actions"><span id="count"></span><button id="generate">解析需求</button><button class="primary" id="deliver">开始交付 →</button></div>
+    <div id="rules"></div>
+  </section>
+  <section id="execution" hidden><h2 id="stageHeading"></h2><p class="lead" id="stageHelp"></p></section>
+  <section id="suite" hidden><h2>冒烟验收</h2><p class="lead">按用例查看业务功能与 UI 规则的实测结果。</p><div class="stageHead"><strong id="verdict"></strong><button id="report">导出验收报告</button></div><div id="summary"></div><div id="cases"></div></section>
+  <div class="runbox" id="environment" hidden>
+    <label>目标地址<input type="url" id="target" placeholder="https://test.example.com/orders"></label>
+    <label>构建版本<input id="build" placeholder="提交号或构建标识"></label>
+    <label class="select-field">浏览器<select id="mode"><option value="existing">复用已打开的浏览器</option><option value="isolated">使用独立测试窗口</option></select></label>
+    <button class="primary" id="execute">执行</button><button id="fix" hidden>修复并复测</button>
+  </div>
+  <section class="panel"><div class="stageHead"><h2>步骤记录</h2><label class="select-field">进度 <select id="status"></select></label></div>
+    <label for="notes">记录与阻塞原因</label><textarea id="notes" rows="3"></textarea>
+    <div class="buttons"><button id="save">保存此步骤</button></div>
+    <details><summary>更新历史</summary><div id="history"></div></details>
+  </section>
+  </div>
+</section>
+<dialog id="captureDialog" aria-labelledby="captureTitle"><div class="stageHead"><h2 id="captureTitle">截图证据</h2><button id="closeCapture">关闭截图</button></div><div id="captureBody"></div></dialog>
+<footer><div><span id="note" role="status"></span><span id="error" role="alert"></span></div><button id="stop">结束工作台</button></footer>
+</main></body></html>

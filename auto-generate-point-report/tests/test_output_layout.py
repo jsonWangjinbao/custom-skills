@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[1]/'scripts'))
 from offline_example import generate
-from final_check import check
+from final_check import check,finish
 from output_layout import publish,layout_violations,work_dir
 from organize_outputs import organize
 
@@ -19,11 +19,57 @@ class OutputLayoutTests(unittest.TestCase):
                 expected={'.work','业务报告.md'}|({'AI补点实施包'} if mode=='implementation' else set())
                 self.assertEqual({p.name for p in root.iterdir()},expected)
                 self.assertTrue(check(root)['complete'])
-                self.assertIn('.work/',(root/'业务报告.md').read_text())
+                self.assertNotIn('.work/',(root/'业务报告.md').read_text())
                 if mode=='implementation':
                     self.assertIn('AI补点实施包/AI-补点任务.md',(root/'业务报告.md').read_text())
                     self.assertTrue((root/'AI补点实施包/acceptance/verify_save.py').is_file())
                     self.assertEqual((root/'AI补点实施包/acceptance/verify_save.py').read_bytes(),(out/'acceptance/verify_save.py').read_bytes())
+
+    def test_finish_removes_only_current_work_and_keeps_deliverables(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old_work=generate(Path(tmp)/'old','report')
+            for mode in ('report','implementation'):
+                out=generate(Path(tmp)/mode,mode);root=out.parent
+                report=root/'业务报告.md';before=report.read_bytes()
+                result=finish(root)
+                self.assertTrue(result['complete']);self.assertEqual(result['workDirectory'],'removed')
+                self.assertEqual(report.read_bytes(),before)
+                expected={'业务报告.md'}|({'AI补点实施包'} if mode=='implementation' else set())
+                self.assertEqual({p.name for p in root.iterdir()},expected)
+                if mode=='implementation':
+                    self.assertTrue((root/'AI补点实施包/acceptance/verify_save.py').is_file())
+                with self.assertRaisesRegex(ValueError,'底稿目录不存在'):check(root)
+                self.assertFalse(out.exists())
+            self.assertTrue((old_work/'evidence.sqlite').is_file())
+
+    def test_finish_keeps_work_on_request_or_if_report_has_undelivered_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=generate(Path(tmp)/'run','report')
+            self.assertEqual(finish(out,keep_work=True)['workDirectory'],'kept')
+            draft=out/'report.md'
+            with draft.open('a',encoding='utf-8') as file:
+                file.write('\n[网页](https://example.com/ref_(guide)) [内部](<./actions.json> "记录")\n'
+                           '[待补资料](missing.md)\n[底稿]: .work/actions.json\n'
+                           '<a href="file:///tmp/evidence.sqlite">来源</a>\n')
+            report=publish(out)
+            text=report.read_text(encoding='utf-8')
+            self.assertIn('[网页](https://example.com/ref_(guide)) 内部',text)
+            result=finish(out)
+            self.assertFalse(result['complete'])
+            violations=next(stage['details']['violations'] for stage in result['stages'] if stage['name']=='layout')
+            self.assertEqual({item['detail'] for item in violations if item['code']=='REPORT_LINK_TARGET_NOT_DELIVERED'},
+                             {'missing.md','.work/actions.json','file:///tmp/evidence.sqlite'})
+            self.assertTrue((out/'evidence.sqlite').is_file())
+            self.assertTrue((out/'final-check.json').is_file())
+
+    def test_finish_respects_the_collection_lock(self):
+        from runtime_support import run_lock
+        with tempfile.TemporaryDirectory() as tmp:
+            out=generate(Path(tmp)/'run','report')
+            with run_lock(out/'.run.lock'):
+                with self.assertRaisesRegex(ValueError,'RUN_ALREADY_ACTIVE'):
+                    finish(out)
+            self.assertTrue((out/'evidence.sqlite').is_file())
 
     def test_final_gate_rejects_flat_process_files_stale_report_and_extra_pack_files(self):
         with tempfile.TemporaryDirectory() as tmp:

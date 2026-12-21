@@ -37,7 +37,7 @@ def install_node(cache,fetch=None):
             with urlopen(url,timeout=60) as source,open(archive,'wb') as out:shutil.copyfileobj(source,out,1048576)
         if digest(archive)!=spec['sha256']:raise ValueError('NODE_ARCHIVE_CHECKSUM_MISMATCH')
         member=folder+('/node.exe' if system=='win' else '/bin/node')
-        output=target.with_suffix('.tmp')
+        output=Path(tmp)/target.name
         if spec['extension']=='zip':
             with zipfile.ZipFile(archive) as package,package.open(member) as binary,open(output,'wb') as out:shutil.copyfileobj(binary,out)
         else:
@@ -45,21 +45,29 @@ def install_node(cache,fetch=None):
                 info=package.getmember(member)
                 if not info.isfile():raise ValueError('NODE_ARCHIVE_INVALID')
                 with package.extractfile(info) as binary,open(output,'wb') as out:shutil.copyfileobj(binary,out)
-        os.chmod(output,0o700);os.replace(output,target)
+        os.chmod(output,0o700)
+        if not target.exists() or not usable_node(target):os.replace(output,target)
     if not usable_node(target):raise ValueError('NODE_RUNTIME_UNUSABLE')
     return target
 
 def main(argv=None):
-    p=argparse.ArgumentParser();p.add_argument('--cache',default=str(Path.cwd()/'.ai-point-report/.runtime'))
+    p=argparse.ArgumentParser();p.add_argument('--cache')
     p.add_argument('--script',default='point_report.py');p.add_argument('args',nargs=argparse.REMAINDER);a=p.parse_args(argv)
     if sys.version_info<(3,9):raise ValueError('AI_HOST_PYTHON_3_9_REQUIRED')
     script=SCRIPTS/a.script
     if Path(a.script).name!=a.script or not script.is_file() or a.script in ('run.py','package_skill.py','build_runtime.cjs'):raise ValueError('INVALID_SKILL_COMMAND')
-    cache=Path(a.cache).resolve();cache.mkdir(parents=True,exist_ok=True,mode=0o700)
     manifest=json.loads((SKILL/'runtime/manifest.json').read_text())
     for file,expected in manifest['files'].items():
         if digest(SKILL/'runtime'/file)!=expected:raise ValueError('RUNTIME_FILE_CHANGED')
-    node=shutil.which('node');node=Path(node) if usable_node(node) else install_node(cache)
+    node=shutil.which('node')
+    if usable_node(node):
+        node=Path(node)
+    else:
+        cache_home=Path(os.environ.get('XDG_CACHE_HOME','')).expanduser()
+        if not cache_home.is_absolute():cache_home=Path.home()/'.cache'
+        cache=Path(a.cache).expanduser().resolve() if a.cache else cache_home/'auto-generate-point-report/runtime'
+        cache.mkdir(parents=True,exist_ok=True,mode=0o700)
+        node=install_node(cache)
     # Python 侧仅用标准库，直接复用 AI 宿主解释器，不创建 venv、不安装依赖。
     python=Path(sys.executable)
     env=dict(os.environ,PATH=str(node.parent)+os.pathsep+os.environ.get('PATH',''),PYTHONDONTWRITEBYTECODE='1')

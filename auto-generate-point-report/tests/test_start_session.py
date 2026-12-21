@@ -26,14 +26,27 @@ class StartSessionTests(unittest.TestCase):
     def test_create_run_copies_frozen_scope_and_refuses_existing_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=root/'fixture.json';source.write_text(json.dumps(dictionary()))
-            _,result=self.invoke(['--workspace',tmp,'--dictionary',str(source),'--now','1794542400','--intent','report-only'])
+            _,result=self.invoke(['--workspace',tmp,'--dictionary',str(source),'--now','1794542400'])
             session=result['data']['session'];out=root/'new-run'
             args=['--session',session,'--app','SCM','--node','delivery_note','--range','近三天','--env','prod','--create-run',str(out)]
+            code,result=self.invoke(args[:-1]+[str(root)]);self.assertEqual(code,1)
+            self.assertTrue(Path(session).is_dir())
             code,result=self.invoke(args);self.assertEqual(code,0);self.assertEqual(result['data']['next'],'compute')
             self.assertEqual(json.loads((out/'.work/scope.json').read_text())['nodeKeys'],['delivery_note'])
-            self.assertEqual(json.loads((out/'.work/request.json').read_text())['intent'],'report-only')
+            self.assertEqual(json.loads((out/'.work/request.json').read_text())['intent'],'full')
+            self.assertFalse(Path(session).exists())
+            self.assertEqual(Path(result['data']['dictionary']),out.resolve()/'.work/dictionary.json')
             before=(out/'.work/scope.json').read_bytes()
             code,result=self.invoke(args);self.assertEqual(code,1);self.assertEqual(result['error'],'NEW_RUN_DIRECTORY_ALREADY_EXISTS');self.assertEqual((out/'.work/scope.json').read_bytes(),before)
+
+    def test_explicit_report_only_delivery_is_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/'fixture.json';source.write_text(json.dumps(dictionary()))
+            out=root/'report'
+            code,_=self.invoke(['--workspace',tmp,'--dictionary',str(source),'--now','1794542400','--intent','report-only',
+                                '--app','SCM','--node','delivery_note','--range','近三天','--env','prod','--create-run',str(out)])
+            self.assertEqual(code,0)
+            self.assertEqual(json.loads((out/'.work/request.json').read_text())['intent'],'report-only')
 
     def test_resume_does_not_select_latest_run_implicitly(self):
         code,result=self.invoke(['--mode','resume']);self.assertEqual(code,1);self.assertEqual(result['error'],'EXPLICIT_RUN_REQUIRED')

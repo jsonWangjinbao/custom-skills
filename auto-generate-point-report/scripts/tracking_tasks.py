@@ -129,6 +129,8 @@ def load_tasks(out, plan, resolve_ref):
 
 
 def render(pack):
+    if not pack['tasks'] and 'noTasksReason' in pack:
+        return '# AI 补点实施任务\n\n本期无补点任务。\n\n原因：'+pack['noTasksReason']+'\n'
     return '''# AI 补点实施任务
 
 本包同时包含实施规格与待取证问题，并非所有任务都可执行。只实施 status=ready 的任务；blocked 项先在已授权只读范围内定位源码、核对样本和契约，补齐证据后按同一协议重新校验；未补齐则保留具体缺口，不猜规则或直接改代码。先阅读目标仓库适用的项目规则，并按 repoName 定位仓库、核对源码指纹与配置版本；不匹配先重新审查。rootHint 是本机定位提示。
@@ -143,14 +145,30 @@ def render(pack):
 '''+json.dumps(pack,ensure_ascii=False,indent=2)+'\n```\n'
 
 
-def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--out',required=True);args=parser.parse_args()
+def write_handoff(out):
     from report_context import resolve_ref
-    out=work_dir(args.out);plan=json.loads((out/'actions.json').read_text(encoding='utf-8'))
-    pack=json.loads((out/'tracking-tasks.json').read_text(encoding='utf-8'));pack['context']=scope_context(out)
-    (out/'tracking-tasks.json').write_text(json.dumps(pack,ensure_ascii=False,indent=2),encoding='utf-8')
+    out=work_dir(out);plan=json.loads((out/'actions.json').read_text(encoding='utf-8'))
+    path=out/'tracking-tasks.json'
+    if any(item['kind']=='data' for item in plan['items']):
+        pack=json.loads(path.read_text(encoding='utf-8'))
+        pack.pop('noTasksReason',None)
+    else:
+        reason=plan['focus'].get('noTrackingReason')
+        if not isinstance(reason,str) or not reason.strip():
+            raise ValueError('请在行动单中填写本期无补点任务的原因')
+        pack={'schemaVersion':version('trackingTasks'),'fingerprint':plan['fingerprint'],
+              'tasks':[],'noTasksReason':reason}
+    pack['context']=scope_context(out)
+    path.write_text(json.dumps(pack,ensure_ascii=False,indent=2),encoding='utf-8')
     pack=load_tasks(out,plan,resolve_ref)
     (out/'AI-补点任务.md').write_text(render(pack),encoding='utf-8')
+    return pack
+
+
+def main():
+    parser=argparse.ArgumentParser();parser.add_argument('--out',required=True);args=parser.parse_args()
+    try:pack=write_handoff(args.out)
+    except (OSError,ValueError,KeyError) as exc:parser.exit(1,str(exc)+'\n')
     print(json.dumps({'ready':sum(t['status']=='ready' for t in pack['tasks']), 'blocked':sum(t['status']=='blocked' for t in pack['tasks'])}))
 
 

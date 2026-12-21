@@ -16,7 +16,7 @@ from shared_checks import verify_narrative
 
 
 class RefactorTests(unittest.TestCase):
-    def test_default_report_has_no_repo_or_task_dependency(self):
+    def test_explicit_report_only_has_no_repo_or_task_dependency(self):
         with tempfile.TemporaryDirectory() as tmp:
             out=generate(Path(tmp)/'report','report')
             self.assertFalse((out/'tracking-tasks.json').exists())

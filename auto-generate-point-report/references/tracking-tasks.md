@@ -1,6 +1,6 @@
 # 可交给 AI 的埋点实施包
 
-默认完整交付；仅用户明确 report-only 才不要求实施包。完整交付模式的每个 data 项必须映射到 `tracking-tasks.json` 的任务 ID（implementationTaskIds）。已核实则写 ready，缺依据也必须写 blocked JSON，执行 scripts/tracking_tasks.py --out RUN_DIR 生成唯一来源的 `AI-补点任务.md`。final_check 同步校验任务包和 Markdown，禁止交付过期提示词。
+默认使用 implementation。该模式每个 data 项都映射到 `tracking-tasks.json` 的任务 ID（implementationTaskIds）。已核实写 ready，缺依据写 blocked。运行 scripts/tracking_tasks.py --out RUN_DIR 生成 `AI-补点任务.md`。本期没有 data 项时，直接执行该脚本，它会使用行动单的 noTrackingReason 生成空任务包。final_check 同步校验任务包和 Markdown。
 
 ## 任务结构
 结构、版本和必填字段以 contracts/delivery.json 与 generated-contract.md 为准；根字段含 fingerprint（同 scope.snapshot）和 tasks。每个任务 id、actionId（对应 data 项）、status（ready/blocked）、goal、evidence（沿用 actions 的可定位证据）、target、blockers。

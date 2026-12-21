@@ -1,6 +1,6 @@
 # 面向使用者的产物协议与改造验收
 
-默认交付入口.md，链接业务报告、AI 实施任务和必要证据。不增加强制打包/上传步骤，不将原始日志、数据库、凭据和完整源码混入便于转发的材料。入口是本地索引，不等于已脱敏、可公开分享的包。
+默认交付 `业务报告.md` 与 `AI补点实施包/`。本期无补点事项时，包内保留空任务列表和原因。报告写明关键证据和口径，原始日志、数据库、凭据、完整源码和内部索引留在工作目录，随本次交付成功后清理。
 
 ## 决策与结果语义（版本/结构以 generated-contract.md 为准）
 
@@ -43,7 +43,7 @@ implementation 的每个 ready 任务的 verification 增加：
 
 ## 输出与顺序
 
-模型写决策；implementation 模式才写实施规格并由 tracking_tasks.py 渲染 AI 提示词 → 写业务报告及 validation.json → delivery_index.py 发布核心交付副本 → final_check.py 统一检查。发生改动需重新生成提示词和入口；它们不是可自由手改的第二份事实源。
+模型写决策。implementation 模式用 tracking_tasks.py 渲染 AI 提示词。完成报告与 validation.json 后，由 delivery_index.py 发布副本，再用 final_check.py 检查和收尾。修改底稿后重新发布副本。
 
 ## 版本迁移
 

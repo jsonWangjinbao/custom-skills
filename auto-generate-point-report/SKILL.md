@@ -1,6 +1,6 @@
 ---
 name: auto-generate-point-report
-description: 为业务节点生成有证据的周报或日报，突出本期决定、单据过程和可验收行动；按需审计埋点、发现代码仓库并生成可交给 AI 的补点实施包。默认近7天，支持日报和自定义时间；基于随包分发的共享分析器本地计算及 SLS 明细，不自动修改业务代码或发布配置。
+description: 为业务节点生成有证据的周报或日报，突出本期决定、单据过程和可验收行动，默认附可交给 AI 的补点实施包。支持近7天、日报和自定义时间，按需审计埋点和核实业务代码，不自动修改业务代码或发布配置。
 ---
 
 # auto-generate-point-report
@@ -17,8 +17,8 @@ description: 为业务节点生成有证据的周报或日报，突出本期决�
 
 ## 先选择交付范围
 
-- **implementation（默认完整交付）**：报告及有补点事项时的 AI 交接包。ready 必须核实代码、契约和验收；缺依据交 blocked，不能省掉包或编造代码审计。生成任务包不等于修改业务代码。
-- **report**：仅用户明确只要报告时使用。开始用 run_request.py 固定 intent=report-only 和实际要求；模型不能因缺代码自行选择此模式。
+- **implementation（默认）**：交付业务报告及独立的 AI 补点实施包。ready 需核实代码、契约和验收，缺依据的任务交 blocked。本期无补点事项时，在实施包内说明原因。
+- **report**：用户明确只要业务报告时，首次 start 加 `--intent report-only`。正文可包含补点建议。
 - report 中遇到需要解释行为、确认缺口或给出具体代码建议时，定向读代码并声明 `codeReview=true`，补仓库与审计记录；不要求每期通读全部项目。
 - 当前会话已要求 AI 可实施补点时沿用 implementation，不因默认值悄悄降为 report。范围已明确不重复问；新一轮取数按运行日期固定窗口，同窗改写明确复用旧数据。
 
@@ -27,31 +27,29 @@ description: 为业务节点生成有证据的周报或日报，突出本期决�
 ## 主流程
 
 1. **固定范围与取数**：读 [collect.md](references/collect.md)。discover→subapps→nodes→scope，补齐应用、节点、时间与环境。默认近7天；日报未指日期默认昨天，均按 Asia/Shanghai。环境须明确，不静默 prod。优先选择工具，无工具用编号文本。原始 nodeKey 入参，不用展示标签。
-2. **建立必要业务依据**：读 [business-model.md](references/business-model.md)。用配置、已有业务资料和实际数据说明主流程、成功条件与未知项；接口成功不能等于最终办理完成。需要代码或 implementation 模式时，再按 [repository-discovery.md](references/repository-discovery.md) 与 [tracking-audit.md](references/tracking-audit.md) 核实。不能凭相似仓库或当前源码证明历史线上根因。
+2. **建立必要业务依据**：读 [business-model.md](references/business-model.md)。用配置、已有业务资料和实际数据说明主流程、成功条件与未知项；接口成功不能等于最终办理完成。需要代码依据或发现补点事项时，再按 [repository-discovery.md](references/repository-discovery.md) 与 [tracking-audit.md](references/tracking-audit.md) 核实。不能凭相似仓库或当前源码证明历史线上根因。
 3. **形成业务判断**：compute→fetch→analyze→check；读 kpi/evidence/quality，按 [analyze.md](references/analyze.md)、[actions.md](references/actions.md)、[focus.md](references/focus.md) 填写行动和主判断。每项声明 assessment 与验收依据；未发生目标操作、投影没取字段和客户端缺报分别判断。主行动可以是先核实问题，不凑业务改造。案例只读 evidence.sqlite 核实。
-4. **按需交接补点**：只有 implementation 模式按 [tracking-tasks.md](references/tracking-tasks.md) 生成任务包。ready 要代码/字段/结果/验收齐备，缺依据拆 blocked；不将局部补点说成全链条完成。
-5. **写作与交付**：按 [report.md](references/report.md)、[artifacts.md](references/artifacts.md) 写事实与案例，技术细节折叠；render_decisions.py 从同一行动单生成重点、行动及补点段。delivery_index.py 发布副本，final_check.py 检查交付目标、证据前提、生产数据及文本。任一失败不称完成。回执给核心链接、主行动与 ready/blocked 状态，不把机械通过称为业务价值已验证。
+4. **交接补点**：implementation 模式按 [tracking-tasks.md](references/tracking-tasks.md) 生成任务包。ready 要代码/字段/结果/验收齐备，缺依据拆 blocked。没有补点事项时生成附原因的空任务包。
+5. **写作与交付**：按 [report.md](references/report.md)、[artifacts.md](references/artifacts.md) 写事实与案例，技术细节折叠；render_decisions.py 从同一行动单生成重点、行动及补点段。delivery_index.py 发布副本，final_check.py 检查交付目标、证据前提、生产数据及文本。新任务用 `final_check.py --out "$RUN_DIR" --finish` 收尾。任一失败不称完成。回执给核心链接和主行动，有实施包时说明 ready/blocked 状态。
 
 ## 交付目录（强制）
 
-RUN_DIR 顶层只允许：`业务报告.md`、按需生成的 `AI补点实施包/` 和 `.work/`。所有 JSON、数据库、日志、检查点、底稿及内部索引都在 `.work/`；禁止把过程文件平铺顶层，禁止再增加首页/交付入口等阅读门槛。模型读取和编辑 `.work/report.md` 等底稿，交付副本由脚本发布，不手改两份。
+默认成功后留 `业务报告.md` 和 `AI补点实施包/`。数据库、日志、检查点、底稿和内部索引集中在 `.work/`，最终检查通过后由 `--finish` 清理。失败或中断时可用现有底稿续跑。用户要求保留底稿以便复核、同窗重写或排障时，收尾加 `--keep-work`。清理后的完整复核需要重新取数。
 
-正式 CLI 会自动路由过程路径到 `.work`（传 RUN_DIR 或 RUN_DIR/.work 均可）；模型自行写底稿也必须落在 `.work`。最终检查会拒绝顶层散落文件、过期报告副本及实施包中混入的底稿。旧平铺目录须先用 organize_outputs.py 显式整理，不能把旧目录当新任务直接续写；整理不重新取数或宣称旧统计有效。
+正式 CLI 会自动路由过程路径到 `.work`（传 RUN_DIR 或 RUN_DIR/.work 均可）；模型只编辑底稿，交付副本由脚本发布。把关键证据写入报告正文或附录，交付报告的本地链接只指向交付文件。旧平铺目录须先用 organize_outputs.py 显式整理，检查旧任务时使用不带 `--finish` 的命令。
 
 ## 脚本负责确定性工作
 
 模型不要手算核心 KPI，不手写摘要或第二份模板。先解析 SKILL_DIR 与 RUN_DIR；运行不依赖看板源码、node_modules 或项目 .env。统一用 scripts/run.py 自动准备 AI 执行环境的 Node 与隔离 Python 依赖（AI 宿主需 Python 3.9+、联网、可写目录）。默认转发 point_report.py；其他脚本用 --script 文件名 -- 参数。命令顺序见 workflow.md：
 
 ```bash
-# 首次运行先固定目标。只有用户明确只要报告时才加 --intent report-only。
-python3 "$SKILL_DIR/scripts/run_request.py" --out "$RUN_DIR" --request "$USER_REQUEST"
-# scope/取数后生成骨架；默认完整交付，不会覆盖已有产物。
+# start 已固定目标；取数后生成骨架，保留已有底稿。
 python3 "$SKILL_DIR/scripts/prepare_outputs.py" --out "$RUN_DIR"
-# implementation 且有 data 项时：
+# implementation 模式始终执行：
 python3 "$SKILL_DIR/scripts/tracking_tasks.py" --out "$RUN_DIR"
 python3 "$SKILL_DIR/scripts/render_decisions.py" --out "$RUN_DIR"
 python3 "$SKILL_DIR/scripts/delivery_index.py" --out "$RUN_DIR"
-python3 "$SKILL_DIR/scripts/final_check.py" --out "$RUN_DIR"
+python3 "$SKILL_DIR/scripts/final_check.py" --out "$RUN_DIR" --finish
 ```
 
 `draft-templates.json` 提供各类行动与任务骨架，只是写作辅助，不能替代事实。协议变更只改 contracts/delivery.json，再运行 sync_contract.py；--check 检查模板与说明是否同步。

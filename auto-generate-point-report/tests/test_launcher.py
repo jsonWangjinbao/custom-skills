@@ -39,3 +39,15 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(launcher.main(['--cache',tmp,'--script','self_check.py']),0)
             self.assertEqual(run.call_args[0][0][0],sys.executable)
             self.assertEqual(list(Path(tmp).iterdir()),[])
+
+    def test_download_cache_defaults_to_host_cache_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)/'auto-generate-point-report/runtime'
+            with patch.dict(launcher.os.environ,{'XDG_CACHE_HOME':tmp}), \
+                    patch.object(launcher.shutil,'which',return_value=None), \
+                    patch.object(launcher,'install_node',return_value=cache/'node') as install, \
+                    patch.object(launcher.subprocess,'run') as run:
+                run.return_value.returncode=0
+                self.assertEqual(launcher.main(['--script','self_check.py']),0)
+                install.assert_called_once_with(cache)
+                self.assertTrue(cache.is_dir())

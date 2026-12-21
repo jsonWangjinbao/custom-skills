@@ -1,6 +1,7 @@
 """Start a new node selection session; existing runs are never inferred or repaired."""
-import argparse,json,sys,time,uuid
+import argparse,json,re,sys,time,uuid
 from pathlib import Path
+from contracts import CONTRACT, choices
 from output_layout import work_dir
 from run_request import initialize
 
@@ -18,6 +19,8 @@ def start(args):
         if not run.is_dir():raise ValueError('SELECTED_RUN_NOT_FOUND')
         return {'mode':args.mode,'selectedRun':str(run),'next':'continue-selected-run','automaticChanges':False}
     if args.run:raise ValueError('NEW_SESSION_MUST_NOT_REUSE_OLD_RUN')
+    if args.session and args.create_run and Path(args.create_run).exists():
+        raise ValueError('NEW_RUN_DIRECTORY_ALREADY_EXISTS')
     if args.session:
         session=Path(args.session).resolve();state=load_json(work_dir(session)/'session.json')
         if state.get('mode')!='new':raise ValueError('NEW_SESSION_REQUIRED')
@@ -26,7 +29,7 @@ def start(args):
         work=work_dir(session);work.mkdir(parents=True,mode=0o700)
         if args.dictionary:atomic_json(work/'dictionary.json',load_json(args.dictionary))
         else:discover(None,work/'dictionary.json')
-        state={'mode':'new','startedAt':args.now or time.time(),'intent':args.intent or 'full','request':args.request or '生成新的业务节点报告及有依据的 AI 补点实施包'}
+        state={'mode':'new','startedAt':args.now or time.time(),'intent':args.intent or CONTRACT['defaultIntent'],'request':args.request}
         atomic_json(work/'session.json',state)
     dictionary=load_json(work_dir(session)/'dictionary.json')
     result={'mode':'new','session':str(session),'dictionary':str(work_dir(session)/'dictionary.json'),
@@ -45,12 +48,22 @@ def start(args):
     work=work_dir(target);work.mkdir(mode=0o700)
     atomic_json(work/'dictionary.json',dictionary);atomic_json(work/'scope.json',raw)
     initialize(target,intent=state.get('intent','full'),request=state['request'])
-    return dict(result,next='compute',run=str(target),scopeFile=str(work/'scope.json'))
+    del result['session']
+    if (session.parent.name,session.parent.parent.name)==('.sessions','.ai-point-report') and re.fullmatch(r'[0-9a-f]{32}',session.name):
+        try:
+            session_work=work_dir(session)
+            for name in ('dictionary.json','session.json'):
+                (session_work/name).unlink(missing_ok=True)
+            session_work.rmdir()
+            session.rmdir()
+        except OSError:
+            result['sessionCleanupPending']=str(session)
+    return dict(result,next='compute',run=str(target),dictionary=str(work/'dictionary.json'),scopeFile=str(work/'scope.json'))
 
 def main(argv=None):
     p=argparse.ArgumentParser();p.add_argument('--mode',choices=['new','resume','rewrite','repair'],default='new')
     p.add_argument('--workspace',default=str(Path.cwd()));p.add_argument('--dictionary');p.add_argument('--session');p.add_argument('--run')
-    p.add_argument('--request');p.add_argument('--intent',choices=['full','report-only']);p.add_argument('--now',type=float);p.add_argument('--app');p.add_argument('--node');p.add_argument('--range');p.add_argument('--env',choices=['test','stage','prod']);p.add_argument('--create-run')
+    p.add_argument('--request');p.add_argument('--intent',choices=choices('requestIntent'));p.add_argument('--now',type=float);p.add_argument('--app');p.add_argument('--node');p.add_argument('--range');p.add_argument('--env',choices=['test','stage','prod']);p.add_argument('--create-run')
     a=p.parse_args(argv)
     try:result=start(a);print(json.dumps({'ok':True,'data':result},ensure_ascii=False));return 0
     except (OSError,ValueError) as exc:

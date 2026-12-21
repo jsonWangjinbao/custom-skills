@@ -3,10 +3,11 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from delivery_check import check_delivery
-from output_layout import work_dir,layout_violations
+from output_layout import LAYOUT,work_dir,layout_violations
 from shared_checks import load_verifier,verify_narrative
 from source_guard import inspect_capabilities,output_scope
 
@@ -17,7 +18,10 @@ def find_board(explicit=None):
 
 
 def check(out,board=None):
-    out=work_dir(out);out.mkdir(parents=True,exist_ok=True);stages=[]
+    out=work_dir(out)
+    if not out.is_dir():
+        raise ValueError('底稿目录不存在。已经清理的报告需要重新取数才能完整复核')
+    stages=[]
     def stage(name,status,category,details):stages.append({'name':name,'status':status,'category':category,'details':details})
     try:
         local=check_delivery(out);stage('artifacts','passed' if local['complete'] else 'failed','artifact',local)
@@ -69,9 +73,58 @@ def check(out,board=None):
     return result
 
 
+def finish(out, board=None, keep_work=False):
+    """Validate delivery and remove only this run's working directory."""
+    out = work_dir(out)
+    lock = out/'.run.lock'
+    if not out.is_dir() or out.parent.is_symlink() or lock.is_symlink():
+        raise ValueError('底稿目录不存在或运行目录包含符号链接')
+
+    sys.path.insert(0, str(find_board()/'reporting'))
+    try:
+        from report_core import ReportError
+        from runtime_support import run_lock
+    finally:
+        sys.path.pop(0)
+
+    try:
+        with run_lock(lock):
+            result = check(out, board)
+            if not result['complete']:
+                return result
+            result['report'] = str(out.parent/LAYOUT['report'])
+            result['workDirectory'] = 'kept'
+            if keep_work:
+                return result
+            if os.name != 'nt':
+                shutil.rmtree(out)
+            else:
+                for path in out.iterdir():
+                    if path == lock:
+                        continue
+                    if path.is_dir() and not path.is_symlink():
+                        shutil.rmtree(path)
+                    else:
+                        path.unlink()
+        if os.name == 'nt':
+            lock.unlink()
+            out.rmdir()
+    except ReportError as exc:
+        raise ValueError(str(exc)) from exc
+    result['workDirectory'] = 'removed'
+    return result
+
+
 def main(argv=None):
-    parser=argparse.ArgumentParser();parser.add_argument('--out',required=True);parser.add_argument('--board');args=parser.parse_args(argv)
-    try:result=check(args.out,args.board)
+    parser=argparse.ArgumentParser();parser.add_argument('--out',required=True);parser.add_argument('--board')
+    parser.add_argument('--finish',action='store_true',help='通过检查后完成交付并清理本次底稿')
+    parser.add_argument('--keep-work',action='store_true',help='完成交付时保留底稿，供续跑或复核')
+    args=parser.parse_args(argv)
+    try:
+        if args.finish:
+            result=finish(args.out,args.board,args.keep_work)
+        else:
+            result=check(args.out,args.board)
     except (OSError,ValueError,subprocess.TimeoutExpired) as exc:result={'complete':False,'stages':[{'name':'runtime','status':'failed','category':'environment','details':{'error':str(exc)[:300]}}]}
     print(json.dumps(result,ensure_ascii=False));return 0 if result['complete'] else 1
 

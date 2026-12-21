@@ -17,7 +17,7 @@ python3 "$SKILL_DIR/scripts/run.py" discover --out "$RUN_DIR/dictionary.json"
 
 引导入口需要 AI 执行环境提供 Python 3.9+、联网与可写工作目录。它优先复用已有 Node 22.13+，缺失时按随包 toolchains.json 从 Node 官方下载并校验 SHA256，仅解出运行所需二进制；Python 侧只用标准库，直接复用 AI 宿主解释器，既不写用户系统包，也不需要 npm install 或 venv。资源受限的纯对话环境不能运行工具，应明确报执行环境不足，不能宣称任意平台无条件可执行。
 
-下文直接脚本命令用于展示阶段职责；正式运行统一使用 run.py：默认转发 point_report.py 子命令，其他脚本用 --script 文件名 -- 参数。缓存默认在当前工作空间 .ai-point-report/.runtime，可用 --cache 放到运行目录外的其他可写目录。preflight.complete 与 productionReady 表示运行包有效；不代表看板可达或真实日志已验证。
+正式运行统一使用 run.py。它默认转发 point_report.py 子命令，其他脚本用 `--script 文件名 -- 参数`。需要下载 Node 时，缓存位于 `$XDG_CACHE_HOME/auto-generate-point-report/runtime`，未设置时使用 `~/.cache/auto-generate-point-report/runtime`。可用 `--cache` 指定其他仓库外目录。preflight.complete 与 productionReady 表示运行包有效。
 
 **生产明细代查**：取数经看板 POST /api/report/rows，只提交节点、环境、事件窗口、日志分片、字段白名单、单号与 IP 开关；SQL、project、logstore 由看板服务端决定，单次最多 1 万行。本机不持有 SLS 凭据，使用者零配置；默认使用随包公开令牌，配置 TRACKING_REPORT_TOKEN 时改用机器密钥。看板对代查单独限并发与按令牌限流，繁忙时返回 429/503，取数程序按临时错误退避重试，3 次仍失败则中止，重跑从断点继续。看板不可用时无法取数；多人同时运行会排队变慢。公开令牌可取得含用户名、门店、公司、单号（开启 IP 时含 IP）的生产明细，skill 包仅限组织内部分发。不要把明细原文写进报告或公开发布。
 
@@ -31,11 +31,11 @@ SKILL_DIR 为 skill 实际目录，RUN_DIR 为交付根目录，WORK_DIR=$RUN_DI
 |-|-|-|-|
 |范围|discover/subapps/nodes/scope|按 collect.md 补齐缺失的业务范围，回显实际日期和环境|dictionary.json、scope.json；不得替用户默认 prod|
 |取数|顺序 compute/fetch/analyze/check|失败时据错误恢复，不改事实文件|scope.snapshot、kpi/摘要、明细/SQLite、quality；无 blocker|
-|依据|必要时 discover_repositories|写轻量业务模型；implementation 或定向读代码时补仓库选择和审计|默认 business-model.md；代码相关文件由模式/声明决定|
+|依据|必要时 discover_repositories|写轻量业务模型；发现补点事项或定向读代码时补仓库选择和审计|默认 business-model.md；代码相关文件由任务和声明决定|
 |判断|prepare_outputs --mode 生成空骨架和 draft-templates|按 actions/focus/artifacts 填目标、主次、案例、决定和限制|actions.json；无证据不凑行动，空骨架不能交付|
-|实施包（可选）|tracking_tasks 渲染自包含提示词|仅 implementation 填已核实任务，拆 ready/blocked|有 data 项时 tracking-tasks.json、AI-补点任务.md|
-|报告|delivery_index 发布副本|只编辑 .work/report.md 和 validation.json|顶层业务报告.md；可选 AI补点实施包/；内部索引留在 .work|
-|最终检查|final_check 汇总产物、生产数据与共享文本检查|修正模型产物或回对应数据阶段重算；人工反证审读|final-check.json；失败不交完整结论|
+|实施包|tracking_tasks 渲染交接提示词|implementation 模式核实任务并拆分 ready/blocked；无事项时填写 noTrackingReason|默认保留 tracking-tasks.json、AI-补点任务.md|
+|报告|delivery_index 发布副本|只编辑 .work/report.md 和 validation.json|默认顶层业务报告.md 和 AI补点实施包/；内部索引留在 .work|
+|最终检查与清理|final_check 汇总产物、生产数据与共享文本检查，`--finish` 通过后清理本次工作目录|修正底稿或回对应数据阶段重算，人工反证审读后再收尾|成功交业务报告及可选实施包，失败保留底稿和检查结果|
 
 ## 命令顺序
 
@@ -46,18 +46,20 @@ SKILL_DIR 为 skill 实际目录，RUN_DIR 为交付根目录，WORK_DIR=$RUN_DI
 python3 "$SKILL_DIR/scripts/run.py" start --workspace "$WORKSPACE" --request "$USER_REQUEST"
 # SESSION 是上一步返回值；从 choices 选择子应用，再列出该分组节点。
 python3 "$SKILL_DIR/scripts/run.py" start --session "$SESSION" --app "$APP"
-# 四项明确后才创建 RUN_DIR；它必须尚不存在。只要报告时首次 start 加 --intent report-only。
+# 四项明确后才创建 RUN_DIR。用户只要报告时，在首次 start 加 --intent report-only。
 python3 "$SKILL_DIR/scripts/run.py" start --session "$SESSION" --app "$APP" --node "$NODE_KEY" --range "$RANGE" --env "$ENV" --create-run "$RUN_DIR"
-# 此时 request.json、dictionary.json 和 scope.json 已固定在新目录 .work。
+# 交付目标、字典和范围已固定在新目录 .work，原配置会话已消费。
 python3 "$SKILL_DIR/scripts/run.py" compute --scope "$RUN_DIR/scope.json" --out "$RUN_DIR"
 python3 "$SKILL_DIR/scripts/run.py" fetch --scope "$RUN_DIR/scope.json" --out "$RUN_DIR"
 python3 "$SKILL_DIR/scripts/run.py" analyze --out "$RUN_DIR"
 python3 "$SKILL_DIR/scripts/run.py" check --out "$RUN_DIR"
 python3 "$SKILL_DIR/scripts/run.py" --script prepare_outputs.py -- --out "$RUN_DIR"
 # 模型按相应参考填写业务判断和任务，再执行渲染、发布与最终检查。
+# 默认 implementation 模式始终生成任务包。
+python3 "$SKILL_DIR/scripts/run.py" --script tracking_tasks.py -- --out "$RUN_DIR"
 python3 "$SKILL_DIR/scripts/run.py" --script render_decisions.py -- --out "$RUN_DIR"
 python3 "$SKILL_DIR/scripts/run.py" --script delivery_index.py -- --out "$RUN_DIR"
-python3 "$SKILL_DIR/scripts/run.py" --script final_check.py -- --out "$RUN_DIR"
+python3 "$SKILL_DIR/scripts/run.py" --script final_check.py -- --out "$RUN_DIR" --finish
 ```
 
 start 的 new/resume/rewrite/repair 分流由本轮用户意图决定，new 是默认值。resume/rewrite/repair 必须用 --run 指定目标目录；此入口只回显目标，不自动修复。新会话的 --dictionary 仅供用户明确离线输入或测试，正常新任务从线上获取配置。
@@ -68,9 +70,9 @@ preflight 诊断依赖与取数协议，不证明权限。scope 由入口自动�
 
 ## 统一检查与兼容
 
-默认完整交付，有 data 项必须带 ready/blocked 包；request.json 与行动单摘要不匹配或模型自行降级会失败。证据约束见 evidence-rules.md。最终只用 final_check.py：从 validation.dataMode 判断合成/生产；生产自动顺序调用共享 data check，再显式调用共享数字、报文、隐私、精度函数，不修改共享函数或全局变量。随包运行时缺失/指纹错误归 environment，数据检查失败归 data，文件/字段问题归 artifact，文本证据问题归 narrative。
+默认交付报告和 AI 补点实施包。没有 data 项时，包内说明本期无补点任务的原因。request.json 与行动单摘要必须一致。证据约束见 evidence-rules.md。final_check.py 从 validation.dataMode 判断合成或生产，生产自动调用共享 data check 再检查数字、报文、隐私和精度。检查问题按环境、数据、产物和文本分类。
 
-point_report.py check 保留为中间数据检查；report-check 保留为 final_check 的兼容别名。delivery_check.py 仅用于调试本地产物协议，不能据它声称生产通过。旧版 install_gate 已移除。
+新任务通过 `--finish` 完成交付。需要复核、同窗重写或排障时加 `--keep-work`，或仅运行不带 `--finish` 的检查。历史报告复核使用只检查的命令。point_report.py check 用于中间数据检查，report-check 是 final_check 的兼容别名，delivery_check.py 用于调试本地产物协议。
 
 validation.json 的固定结构见生成的参考与离线示例：checks 只记录实际执行的检查，editorialReview 具体写主次、案例、补点、可读性审查；未执行就写 not-run，不能以字段齐全证明业务价值。
 

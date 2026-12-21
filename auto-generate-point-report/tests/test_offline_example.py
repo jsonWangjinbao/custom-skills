@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -46,10 +47,26 @@ class OfflineExampleTests(unittest.TestCase):
             plan.update(items=[],noActionReason='现有证据不足，先取得业务结果')
             plan['focus'].update(status='no-action',primaryActionId=None,trackingPriorityId=None,noTrackingReason='无可确认采集缺口');plan['decision']['actionId']=None
             plan['story']={'status':'unavailable','reason':'无可靠关联案例','outcome':{'status':'unknown','explanation':'无证据'}}
-            (out/'actions.json').write_text(json.dumps(plan));(out/'tracking-tasks.json').unlink();(out/'AI-补点任务.md').unlink()
-            report=out/'report.md';report.write_text(report.read_text().replace('[AI 交接任务](AI-补点任务.md)','无实施任务'))
+            for name in ('tracking-tasks.json','AI-补点任务.md','repository-discovery.json','repository-selection.json','tracking-audit.md'):
+                (out/name).unlink()
+            plan['codeReview']=False
+            (out/'actions.json').write_text(json.dumps(plan))
+            shutil.rmtree(out.parent/'AI补点实施包')
+            report=out/'report.md';report.write_text(report.read_text().replace(' · [审计](tracking-audit.md)',''))
             from render_decisions import render
             report.write_text(render(report.read_text(),plan))
             from delivery_index import render_index
             (out/'交付入口.md').write_text(render_index(out))
+            self.assertFalse(check_delivery(out)['complete'])
+            from tracking_tasks import write_handoff
+            from output_layout import publish
+            from final_check import finish
+            self.assertEqual(write_handoff(out)['tasks'],[])
+            (out/'交付入口.md').write_text(render_index(out))
             self.assertTrue(check_delivery(out)['complete'])
+            publish(out)
+            self.assertTrue(finish(out)['complete'])
+            self.assertEqual({p.name for p in out.parent.iterdir()},{'AI补点实施包','业务报告.md'})
+            task=out.parent/'AI补点实施包/AI-补点任务.md'
+            self.assertIn('本期无补点任务',task.read_text())
+            self.assertIn('无可确认采集缺口',task.read_text())

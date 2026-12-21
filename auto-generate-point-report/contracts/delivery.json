@@ -6,7 +6,7 @@
     "validation": 2,
     "repositoryDiscovery": 1,
     "repositorySelection": 1,
-    "request": 1
+    "request": 2
   },
   "reportSections": [
     "本期重点",
@@ -20,9 +20,9 @@
     "本期建议谁决定或安排什么；依据与不能判断的事项。",
     "只描述有证据的过程和后续；解释代表性，无案例则明确缺口。",
     "优先动作、执行角色、验收与次要候选取舍。",
-    "现在知道什么，补齐后能判断什么、改变什么行动；实施包按需生成。",
+    "现在知道什么，补齐后能判断什么、改变什么行动。",
     "上期实施与效果的证据状态，以及需要补查的事项。",
-    "固定范围、数据来源、实质限制和底稿；技术细节折叠。"
+    "固定范围、数据来源、实质限制和关键证据；技术细节折叠。"
   ],
   "contextSections": {
     "business-model.md": [
@@ -40,7 +40,7 @@
   },
   "modes": {
     "report": {
-      "description": "用户明确只要报告时使用；不能由模型自行降级",
+      "description": "用户明确只要业务报告时使用，报告可包含补点建议",
       "requiredFiles": [
         "report.md",
         "actions.json",
@@ -50,7 +50,7 @@
       ]
     },
     "implementation": {
-      "description": "默认完整交付；有补点事项就交 ready/blocked 任务包，证据不足不伪造实施规格",
+      "description": "默认交付业务报告和 AI 补点实施包。未发现补点事项时，实施包说明本期无任务",
       "requiredFiles": [
         "report.md",
         "actions.json",

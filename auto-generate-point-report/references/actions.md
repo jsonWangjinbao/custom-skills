@@ -15,7 +15,7 @@
 
 ## 结构化判断
 
-actions.json 的字段、版本、模式以 generated-contract.md 和 contracts/delivery.json 为准。prepare_outputs.py 生成根骨架及 draft-templates.json 的各类条目，不手工抄旧版本 JSON。按 request.json 固定交付范围。默认 implementation：有 data 项必须带 trackingSpec 和实施任务映射；未核实任务使用 blocked，不需要假造载荷合约。只有用户明确 report-only 才允许不带实施包。每项 assessment 与 acceptance.basis 规则见 evidence-rules.md。report 中给出具体代码改造依据时必须声明 codeReview=true 并完成仓库/审计记录。
+actions.json 的字段、版本、模式以 generated-contract.md 和 contracts/delivery.json 为准。使用 prepare_outputs.py 生成骨架，按 request.json 固定交付范围。默认 implementation，有 data 项须带 trackingSpec 和实施任务映射，未核实任务使用 blocked。每项 assessment 与 acceptance.basis 规则见 evidence-rules.md。report 中给出具体代码改造依据时必须声明 codeReview=true 并完成仓库与审计记录。
 
 evidence/impact term 是已允许事实文件的 JSON Pointer；计数可求和但不能跨单位推广。业务行动必须有可定位证据、可信影响范围和验收；无法确定对象范围就转验证任务。verification 写明查什么、支持/否定各怎么做；data 写明补完能改变什么判断。无合格行动可为空，须解释。
 

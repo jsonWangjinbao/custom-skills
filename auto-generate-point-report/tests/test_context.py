@@ -40,7 +40,7 @@ class ContextTests(unittest.TestCase):
 
     def write(self, value):
         from run_request import initialize,digest
-        request=initialize(self.out)
+        request=initialize(self.out,'full')
         value['requestDigest']=digest(request)
         source=self.out/'proof.json';source.write_text(json.dumps({'format':'business-records-v1','source':'synthetic verified business record','records':[{'rule':'state check'}]}))
         for item in value['items']:
@@ -48,6 +48,9 @@ class ContextTests(unittest.TestCase):
             item['acceptance'].setdefault('basis',{'status':'proposal','explanation':'synthetic target'})
             if item['kind']=='data' and 'analysisGain' in item:item['analysisGain'].update(scope='event-outcome',dependencies=[])
         (self.out/'actions.json').write_text(json.dumps(value))
+        if not any(item['kind']=='data' for item in value['items']):
+            from tracking_tasks import write_handoff
+            write_handoff(self.out)
 
     def test_rejects_stale_or_unresolvable_evidence(self):
         for mutate in (lambda v: v.update(fingerprint='old-scope'),
@@ -119,7 +122,6 @@ class ContextTests(unittest.TestCase):
         (self.out/'repository-selection.json').write_text(json.dumps({'schemaVersion':1,'nodeKey':'node',
          'discoveryDigest':hashlib.sha256((self.out/'repository-discovery.json').read_bytes()).hexdigest(),
          'platforms':[{'platform':'pc','status':'unavailable','repositories':[],'reason':'本测试无业务仓库'}]}))
-        (self.out/'scope.snapshot.json').write_text(json.dumps({'fingerprint':'scope-one','scope':{'nodeKeys':['node']}}))
         self.assertFalse(context_violations(self.out))
         from report_context import action_structure
         self.assertTrue(action_structure('## 旧结构'))

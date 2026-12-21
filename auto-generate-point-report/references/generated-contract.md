@@ -4,21 +4,21 @@ actions v5；tracking-tasks v3；validation v2。
 
 ## report
 
-用户明确只要报告时使用；不能由模型自行降级
+用户明确只要业务报告时使用，报告可包含补点建议
 
 必需文件：report.md、actions.json、business-model.md、validation.json、交付入口.md。
 
 ## implementation
 
-默认完整交付；有补点事项就交 ready/blocked 任务包，证据不足不伪造实施规格
+默认交付业务报告和 AI 补点实施包。未发现补点事项时，实施包说明本期无任务
 
 必需文件：report.md、actions.json、business-model.md、validation.json、交付入口.md。
 
 ## 目录分层
 
-顶层仅允许 业务报告.md、可选 AI补点实施包/ 和 .work/。协议必需文件均位于工作目录中，发布副本由脚本生成；最终检查拒绝平铺过程文件。
+默认交付 业务报告.md 和 AI补点实施包/。运行期间协议文件集中在 .work/，通过最终检查后按交付选项清理。
 
-默认 intent=full；request.json 固定用户交付目标，actions.requestDigest 绑定它。有 data 项时，完整交付须包含 AI 实施包及代码定位/审计记录；未核实可 blocked，不能伪造 codeReview。主行动可以是 business、verification 或 data。证据规则见 evidence-rules.md。
+默认 intent=full。request.json 固定交付目标，actions.requestDigest 绑定它。有 data 项时，按证据分为 ready 和 blocked。没有 data 项时，实施包说明本期无补点任务及原因。证据规则见 evidence-rules.md。
 
 根对象必需字段：schemaVersion, deliveryMode, codeReview, fingerprint, goals, resultSources, previousActions, focus, decision, story, items, requestDigest。
 

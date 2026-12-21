@@ -39,8 +39,8 @@
 
 案例不可靠时在“真实单据经过”明确缺口；首要埋点以 focus.trackingPriorityId 为准，其他补点留底稿。技术附录只保留本轮证据，不把旧版全文重复贴入。
 
-implementation 模式的埋点建议正文附 [交给 AI 的补点任务](AI-补点任务.md)，写清 ready/blocked 子任务及覆盖边界；每个建议映射实施任务，不能把一句补点建议直接当成可执行指令。implementation 且有 data 项时执行 tracking_tasks.py；最后统一 final_check。
+implementation 模式的每个补点事项映射到 AI 任务，写清 ready/blocked 子任务及覆盖边界；有任务时正文链接任务包。该模式统一执行 tracking_tasks.py，连同空任务包一起由 final_check 检查。
 
-首页决定、案例后续和上期状态按 artifacts.md 写入结构化底稿再组织正文。在 .work 写完底稿后运行 delivery_index.py，交付顶层业务报告.md 与可选 AI补点实施包/；不要在首页堆叠全部文件链接。
+决定、案例后续和上期状态按 artifacts.md 写入结构化底稿，再组织正文。在正文或技术附录内给出决定所需的关键数字、分子分母、案例经过和来源。交付报告的本地链接只指向交付文件。运行 delivery_index.py 后审读发布副本，确认脱离 .work 仍能理解并使用。
 
 “本期重点”“本期行动”“最值得补的埋点”由 render_decisions.py 从同一底稿生成，模型只写事实经过、上期与技术口径，不手改生成段。验收 proposal 自动展示目标待确认；不能借任意阈值宣布效果。受限任务的合格结论可以是 verification-first，不把它包装成已证实的业务改造。

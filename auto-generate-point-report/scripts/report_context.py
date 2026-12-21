@@ -187,7 +187,7 @@ def action_violations(out):
         validate_artifacts(out,plan,resolve_ref)
         package_exists=(Path(out)/'tracking-tasks.json').exists() or (Path(out)/'AI-补点任务.md').exists()
         if delivery_mode=='report' and (package_exists or any(x.get('implementationTaskIds') for x in items)):
-            raise ValueError('报告模式不能携带旧实施包；需要实施包时显式选择 implementation')
+            raise ValueError('仅报告模式不能携带实施包')
         if delivery_mode=='implementation' and (any(item['kind'] == 'data' for item in items) or package_exists):
             from tracking_tasks import load_tasks, render
             pack = load_tasks(out, plan, resolve_ref)
@@ -219,7 +219,7 @@ def context_violations(out):
         for section in sections:
             if section not in headings:
                 violations.append({'code': 'REPORT_CONTEXT_SECTION_MISSING', 'detail': name + ': ' + section})
-    if code_review(plan) or mode(plan)=='implementation':
+    if 'repository-discovery.json' in required:
         try:
             from repository_context import validate_repositories
             validate_repositories(out)

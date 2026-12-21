@@ -4,6 +4,18 @@ Claude Code 自定义技能集合。
 
 ## 技能列表
 
+### auto-smoke
+
+在业务仓库输入 `$auto-smoke 冒烟一下刚改的页面`，直接操作 Web、RN 模拟器或微信小程序并在聊天报告实测结果。[Skill 入口](auto-smoke/SKILL.md)
+
+### auto-delivery
+
+在目标项目中输入 `$auto-delivery 启动全流程交付`，从迭代首页新建或打开需求，保存需求输入、开发、联调和功能／UI 验收记录。[Skill 入口](auto-delivery/SKILL.md)
+
+### auto-browser
+
+[浏览器自动化与页面冒烟自测](auto-browser/SKILL.md)：默认操作用户正在使用的页签，不另开浏览器。需配置可连接原页的 MCP；在此前提下，网页操作和冒烟优先 Playwright，Chrome 故障与性能诊断优先 Chrome DevTools。
+
 ### auto-api-debug
 
 按接口文档实现前端调用，通过 Chrome 扩展操作指定页面，检查请求、响应与渲染结果并回归。扩展、本机 CLI 和示例随 skill 一起分发。[安装与运行](auto-api-debug/reference/browser-integration.md)

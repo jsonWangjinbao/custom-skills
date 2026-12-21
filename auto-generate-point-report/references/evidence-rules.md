@@ -4,9 +4,9 @@
 
 ## 先固定用户目标
 
-默认完整交付：业务报告，以及有补点事项时的 AI 任务包。开始运行用 run_request.py 保存本次目标与用户要求，之后 actions.requestDigest 绑定 request.json。仅用户明确只要报告时，才可初始化 intent=report-only；不能因找不到代码、取数慢或证据不足自行降级。正式 discover 在尚未初始化时自动固定默认 full。不要手改 request.json 来绕过检查；用户改变交付范围时使用新目录。
+默认交付业务报告和 AI 补点实施包（intent=full）。用户明确只要报告时，在首次 start 选择 intent=report-only。start 和兼容 discover 入口固定本次目标，actions.requestDigest 绑定 request.json。用户改变交付范围时使用新目录。
 
-完整交付有 data 项就必须有 tracking-tasks.json、AI-补点任务.md 和顶层 AI补点实施包/。没有发现值得补的事项可以不凑包，但需说明 noTrackingReason。缺代码或契约时交 blocked，列最小问题和所需证据，不得捏造 ready、源码位置或已完成审计。
+默认交付的 AI补点实施包/ 包含 tracking-tasks.json、AI-补点任务.md。有 data 项时按证据交 ready 或 blocked。缺代码或契约时交 blocked，列最小问题和所需证据。没有发现值得补的事项时，说明 noTrackingReason，由脚本生成空任务包。
 
 ## assessment：观测不等于缺陷
 

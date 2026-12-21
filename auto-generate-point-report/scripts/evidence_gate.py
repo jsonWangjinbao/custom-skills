@@ -6,7 +6,7 @@ from pathlib import Path
 import sqlite3
 from run_request import load,digest
 from output_layout import work_dir
-from contracts import choices
+from contracts import choices,requires_handoff
 
 def proof_file(out,proof):
     if not isinstance(proof,dict):raise ValueError('证据引用须是对象')
@@ -27,17 +27,18 @@ def evaluate(out,plan=None):
     if plan is None:plan=json.loads((out/'actions.json').read_text(encoding='utf-8'))
     if not isinstance(plan,dict) or not isinstance(plan.get('items'),list) or any(not isinstance(i,dict) for i in plan['items']) or not isinstance(plan.get('resultSources'),list) or any(not isinstance(s,dict) for s in plan['resultSources']) or not isinstance(plan.get('focus'),dict):
         return {'complete':False,'violations':[{'code':'INVALID_ACTION_PLAN','detail':'行动、来源或主判断结构无效'}],'decisionStatus':'unverified'}
-    intent='full'
+    request={'intent':'full','schemaVersion':1}
     try:production=json.loads((out/'validation.json').read_text()).get('dataMode')=='production'
     except (OSError,ValueError):production=False
     try:
-        request=load(out);intent=request['intent']
+        request=load(out)
         if digest(request)!=plan.get('requestDigest'):add('DELIVERY_REQUEST_MISMATCH','行动单与固定用户目标不同')
     except (OSError,ValueError,KeyError) as exc:add('DELIVERY_REQUEST_REQUIRED',str(exc))
-    data=[item for item in plan.get('items',[]) if item.get('kind')=='data']
+    intent=request['intent']
+    handoff_required=requires_handoff(plan,request)
     if intent=='full' and plan.get('deliveryMode')!='implementation':add('DELIVERY_DOWNGRADED','完整交付不能通过 report 模式跳过实施包')
     if intent=='report-only' and plan.get('deliveryMode')!='report':add('DELIVERY_REQUEST_MISMATCH','用户只要报告，不能自行扩大交付')
-    if intent=='full' and data:
+    if handoff_required:
         for name in ('tracking-tasks.json','AI-补点任务.md'):
             if not (out/name).is_file():add('HANDOFF_REQUIRED',name)
     for source in plan.get('resultSources',[]):
@@ -50,6 +51,10 @@ def evaluate(out,plan=None):
     except (OSError,ValueError):pack={'tasks':[]}
     if not isinstance(pack,dict) or not isinstance(pack.get('tasks'),list) or any(not isinstance(t,dict) for t in pack['tasks']):
         add('INVALID_HANDOFF','任务包结构无效');pack={'tasks':[]}
+    if handoff_required and not any(item.get('kind')=='data' for item in plan['items']):
+        reason=pack.get('noTasksReason')
+        if not isinstance(reason,str) or not reason.strip() or reason!=plan['focus'].get('noTrackingReason'):
+            add('HANDOFF_EMPTY_REASON_REQUIRED','本期无补点任务的原因须与行动单一致')
     roots=set()
     if plan.get('codeReview'):
         try:
